@@ -6,8 +6,9 @@ with the separate Rust `rbl-studio-worker` process handling compiler and
 toolchain tasks. The previous Rust frontend has been removed from the source
 tree, Cargo manifests and launchers; there is no fallback executable.
 
-The current source tree is the final RBL Studio 0.8.2 release version, ready
-for tagged source-tree publication. It builds on the published 0.8.1 baseline
+RBL Studio 0.8.2 was published on 2026-12-29 as
+[v0.8.2](https://github.com/Reiwa-111/RBL/releases/tag/v0.8.2) from the tagged
+repository source tree. It builds on the published 0.8.1 baseline
 and completes the 0.8.2 IDE workflow
 pass (WP-A..I) and the December acceptance fixes: stale-frame rejection by
 `request_id`, document reopen and auto-check fixes, per-task Problems clearing,
@@ -45,8 +46,9 @@ The user subsequently confirmed that the real Windows mixed-DPI scenario was
 tested successfully. Windows mixed-DPI acceptance is therefore **PASS** for that
 baseline. Exact physical scale pairs and a detailed theme/dialog checklist were
 not independently captured in this work log; no specific percentages are
-claimed. The 0.8.2 DPI static checks pass 12/12; a fresh live DPI matrix after
-the 0.8.2 theme/toolbar changes has not been run. See
+claimed. The 0.8.2 DPI static checks pass 12/12; the user confirms live
+mixed-DPI acceptance on the 0.8.2 GUI, though detailed raw artifacts have not
+been independently re-audited here. See
 [`DPI_LIMITATIONS.md`](DPI_LIMITATIONS.md) for implementation details and scope.
 
 # Architecture

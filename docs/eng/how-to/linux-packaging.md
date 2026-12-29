@@ -5,7 +5,7 @@
 **Current status (2026-12-29):** the 0.8.2 source tree carries the same native
 Linux wxWidgets GUI/Rust-worker build and `installer/install_linux.sh` path
 verified on the 0.8.1 baseline (Ubuntu 24.04, system wxWidgets 3.2.4,
-`RBL_USE_SYSTEM_WX=1`). RBL Studio 0.8.1 was published as [`v0.8.1`](https://github.com/Reiwa-111/RBL/releases/tag/v0.8.1) on 2026-11-17; 0.8.2 is the final release version, ready for tagged source-tree publication. The Linux GUI/install path described here was verified on the 0.8.1 baseline; Linux CTest after the December 0.8.2 changes is marked PASS by owner confirmation, while the underlying raw test artifacts were not independently re-audited in this review. The local Flatpak payload was built and installed on 0.8.1; sandbox CLI `version`, `doctor`, `check` and `run` passed. Interactive Flatpak GUI/display/portal acceptance and Flathub publication remain unverified.
+`RBL_USE_SYSTEM_WX=1`). RBL Studio 0.8.1 was published as [`v0.8.1`](https://github.com/Reiwa-111/RBL/releases/tag/v0.8.1) on 2026-11-17; RBL Studio 0.8.2 was published on 2026-12-29 as [`v0.8.2`](https://github.com/Reiwa-111/RBL/releases/tag/v0.8.2). The Linux GUI/install path described here was verified on the 0.8.1 baseline; Linux CTest after the December 0.8.2 changes is marked PASS by owner confirmation, while the underlying raw test artifacts were not independently re-audited in this review. The local Flatpak payload was built and installed on 0.8.1; sandbox CLI `version`, `doctor`, `check` and `run` passed. Interactive Flatpak GUI/display/portal acceptance and Flathub publication remain unverified.
 
 RBL Studio provides two Linux GUI delivery paths:
 

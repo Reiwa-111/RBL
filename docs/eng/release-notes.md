@@ -2,14 +2,14 @@
 
 Last verified: 2026-12-29
 
-## RBL 0.8.2 — final release version (publication pending)
+## RBL 0.8.2 — published release (2026-12-29)
 
-RBL Studio 0.8.2 is a major IDE overhaul based on the published 0.8.1 baseline.
-It consolidates the desktop application around one native frontend, completes
-key editor and console workflows, hardens the Rust worker lifecycle and adds
-compiler fast-path optimizations. The version is ready for the defined tagged
-source-tree release scope with disclosed limitations. The GitHub tag and
-publication record are added after the publication step is completed.
+RBL Studio 0.8.2 was published on 2026-12-29 as [`v0.8.2`](https://github.com/Reiwa-111/RBL/releases/tag/v0.8.2)
+from the tagged repository source tree. This is a major IDE overhaul based on
+the published 0.8.1 baseline: it consolidates the desktop application around
+one native frontend, completes key editor and console workflows, hardens the
+Rust worker lifecycle and adds compiler fast-path optimizations. Disclosed
+technical limitations remain listed below.
 
 ### Added
 
@@ -138,13 +138,17 @@ publication record are added after the publication step is completed.
   RBLStudio.cmd and RBLStudio.vbs both passed launch/argument-forwarding and
   clean-shutdown checks; the VBS launcher was corrected because its old hidden
   window style hid the IDE itself. Pristine-VM acceptance remains excluded as
-  infeasible and is not marked PASS. Version 0.8.2 is ready for the defined
-  source-tree release scope with disclosed limitations; clean-machine
-  installation acceptance and legal sign-off are not claimed.
+  infeasible and is not marked PASS. RBL Studio 0.8.2 was published from the
+  tagged source tree with disclosed limitations; clean-machine installation
+  acceptance and legal sign-off are not claimed.
   File watching remains unavailable in the MSYS2 wxWidgets build
   (`wx/fs_watcher.h` is absent, `wxUSE_FILESYSTEM_WATCHER=0`); collapse-to-rescan
-  is the shipped fallback. The GitHub publication step is tracked in
-  `RELEASE_MANIFEST.txt` and is recorded here after it is completed.
+  is the shipped fallback.
+
+The annotated tag `v0.8.2` points to release commit
+`683e35e439845e130687493a8ac6565ed9a28489`. The GitHub Release has no manually
+attached assets; the tagged repository source tree is the published source
+snapshot.
 
 ## RBL 0.8.1 — published release (2026-11-17)
 

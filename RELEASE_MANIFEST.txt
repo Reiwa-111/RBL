@@ -1,20 +1,22 @@
 # RBL Studio — RBL 0.8.2 release manifest
 # Snapshot: RBL 0.8.2 / 2026-12-29 (IDE workflow completion and cleanup on the published 0.8.1 base)
-# Status: RBL Studio 0.8.2 is the final release version and is ready for the defined tagged source-tree release scope with disclosed limitations. The working tree has not yet been committed/tagged or published. The previous 0.8.1 source release remains v0.8.1 (2026-11-17); the previous 0.8.0 source release remains v0.8.0-r2.
+# Status: RBL Studio 0.8.2 was published on 2026-12-29 as GitHub Release v0.8.2 from commit 683e35e439845e130687493a8ac6565ed9a28489. Annotated tag v0.8.2 points to that release commit. The release has no manually attached assets; GitHub publishes the tagged repository source tree. Release status: READY WITH DISCLOSED LIMITATIONS. Pristine-VM acceptance, clean-machine installation acceptance and formal legal sign-off are not claimed. The previous 0.8.1 source release remains v0.8.1 (2026-11-17); the previous 0.8.0 source release remains v0.8.0-r2.
 # GitHub release policy: publish the tagged repository source tree directly. Do not create ZIP/portable archives, binary release assets, or separately assembled corresponding-source archives; none is a release deliverable or publication gate.
 
-## Current status — 0.8.2 final release version ready with disclosed limitations / 0.8.1 published baseline (2026-12-29)
+## Current status — 0.8.2 published release with disclosed limitations (2026-12-29)
 
 - Repository/compiler version: 0.8.2. Runtime ABI: 1.2.0.
-- Release-readiness verdict (2026-12-29): READY WITH DISCLOSED LIMITATIONS for
-  the defined tagged repository-source-tree release model. No known in-scope
-  software or executable-test blocker remains. Pristine-VM acceptance was
-  explicitly excluded as infeasible and is not marked PASS; this verdict does
-  not claim clean-machine installation acceptance, legal certification, or
-  publication. The final working-tree release version still requires a separately
-  authorised commit/tag and GitHub publication step.
-- 0.8.2 scope: IDE workflow completion (wx frontend + Rust worker) and cleanup.
-  The working tree contains WP-A..I: stale-frame rejection by `request_id`,
+- Release status (2026-12-29): PUBLISHED as the stable GitHub Release
+  [`v0.8.2`](https://github.com/Reiwa-111/RBL/releases/tag/v0.8.2) from the
+  tagged repository source tree. Release commit:
+  `683e35e439845e130687493a8ac6565ed9a28489`; annotated tag `v0.8.2` points to
+  that commit. No manually attached release assets. The readiness verdict is
+  READY WITH DISCLOSED LIMITATIONS; no known in-scope software or executable-test
+  blocker remains. Pristine-VM acceptance was explicitly excluded as infeasible
+  and is not marked PASS; clean-machine installation acceptance and formal
+  legal certification are not claimed.
+- 0.8.2 scope: major IDE overhaul, IDE workflow completion (wx frontend + Rust worker) and cleanup.
+  The published release contains WP-A..I: stale-frame rejection by `request_id`,
   document reopen and auto-check fixes, per-task Problems clearing, Find in
   Files cancellation and stderr caps, stale snapshot sweeping, Whole word,
   Find Regex and In-selection, the System theme (six themes total), console-native
@@ -189,9 +191,9 @@
     passed 30/30 on the installed build. GUI truncation-warning consumer
     acceptance is now PASS via the synthetic-worker UI automation described
     above. Pristine-VM acceptance remains excluded as infeasible and is not
-    represented as passed. Version 0.8.2 is ready for the defined source-tree
-    release scope with disclosed limitations; clean-machine installation
-    acceptance and legal sign-off are not claimed.
+    represented as passed. RBL Studio 0.8.2 was published from the defined
+    tagged source-tree release scope with disclosed limitations; clean-machine
+    installation acceptance and legal sign-off are not claimed.
   File watching is unavailable in the MSYS2 wxWidgets build
   (`wx/fs_watcher.h` absent, `wxUSE_FILESYSTEM_WATCHER=0`); collapse-to-rescan is
   the shipped fallback.
@@ -223,7 +225,8 @@
   deferred to 0.9; POSIX existing-target saves fail closed when atomic exchange
   is unavailable.
 - GitHub Release [`v0.8.1`](https://github.com/Reiwa-111/RBL/releases/tag/v0.8.1) was published on 2026-11-17, with no manually attached assets. Annotated tag `v0.8.1` points to commit `6861185a3165985e05f2b002efe2d6b40f0bcb6f`. The older public `v0.8.0` placeholder remains untouched; `v0.8.0-r2` remains the previous 0.8.0 source snapshot.
-- The dated entries below are historical checkpoints. Where they say `UNRELEASED`, `PRE-RELEASE` or `RELEASE BLOCKED`, that was the status at that time; this current section is authoritative for the 0.8.2 final release-version status, and the 0.8.1 publication record below remains historical fact.
+- GitHub Release [`v0.8.2`](https://github.com/Reiwa-111/RBL/releases/tag/v0.8.2) was published on 2026-12-29 with no manually attached assets. Annotated tag `v0.8.2` points to release commit `683e35e439845e130687493a8ac6565ed9a28489`; GitHub publishes the tagged repository source tree. The older public `v0.8.0` placeholder remains untouched; `v0.8.0-r2` remains the previous 0.8.0 source snapshot.
+- The dated entries below are historical checkpoints. Where they say `UNRELEASED`, `PRE-RELEASE` or `RELEASE BLOCKED`, that was the status at that time; this current section is authoritative for the published 0.8.2 release status. The 0.8.1 publication record below remains historical fact.
 - Tag note: the older public `v0.8.0` tag still contains the damaged
   `examples/utilities/source-WUDMB5.rbl`. The working tree contains the corrected
   1,093-byte file (the earlier packaged archives carried it too). The local

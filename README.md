@@ -1,4 +1,4 @@
-<!-- Last verified: RBL 0.8.2 | 2026-12-29 | final release version, ready for publication -->
+<!-- Last verified: RBL 0.8.2 | 2026-12-29 | published as v0.8.2 -->
 
 # RBL — Reiwa Bat Language
 *(the title-name will likely change in future)*
@@ -37,7 +37,7 @@ python3 ../rbl.py run
 
 The relative `../rbl.py` path assumes `hello` is a direct child of the RBL Studio checkout. For a project created elsewhere, use the `RBL_STUDIO_ROOT` instructions in its generated README.
 
-**RBL 0.8.2 is the final release version in this source tree and is ready for publication with the documented limitations.** The GitHub tag/release publication is a separate final step; the latest published release remains [`v0.8.1`](https://github.com/Reiwa-111/RBL/releases/tag/v0.8.1) until that step is completed. See the [release notes](docs/eng/release-notes.md) and [release manifest](RELEASE_MANIFEST.txt) for scope and verification evidence.
+**RBL Studio 0.8.2 was published on 2026-12-29 as [`v0.8.2`](https://github.com/Reiwa-111/RBL/releases/tag/v0.8.2).** It is a major IDE overhaul with the documented technical limitations. The release publishes the tagged repository source tree directly; no separate archive or binary assets are attached. See the [release notes](docs/eng/release-notes.md) and [release manifest](RELEASE_MANIFEST.txt) for scope and verification evidence.
 
 RBL compiles user programs to native executables. **RBL source code is not translated into C**: the compiler parses the language, performs static analysis and selected optimizations, then emits x86-64 assembly. The C compiler is used to build parts of the compiler/runtime toolchain, not to transpile user programs.
 
@@ -975,7 +975,7 @@ with generated-program runtime: they are different measurements.
 
 ## Documentation
 
-The documentation is maintained in **English and Russian** and follows [Diátaxis](https://diataxis.fr/). Both editions describe the implemented RBL 0.8.2 language, compiler, runtime and tooling contracts; the 0.8.2 release remains unpublished.
+The documentation is maintained in **English and Russian** and follows [Diátaxis](https://diataxis.fr/). Both editions describe the implemented RBL 0.8.2 language, compiler, runtime and tooling contracts. RBL Studio 0.8.2 was published on 2026-12-29 as [`v0.8.2`](https://github.com/Reiwa-111/RBL/releases/tag/v0.8.2).
 
 Start at [`docs/README.md`](docs/README.md) to choose a language.
 

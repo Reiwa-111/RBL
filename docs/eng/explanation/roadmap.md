@@ -4,7 +4,7 @@
 
 This is the authoritative RBL development plan. It separates the implemented 0.8.2 baseline, unfinished engineering work and future proposals. It defines sequencing, dependencies and exit criteria, not calendar promises.
 
-**Current source tree:** root VERSION, CLI and bundled compiler binaries report 0.8.2. This roadmap describes the final 0.8.2 release version and the engineering milestones that follow it. RBL Studio 0.8.2 is based on the published 0.8.1 release and is ready for the defined tagged source-tree publication; the GitHub tag/release is recorded only after it exists. GitHub published the full 0.8.0 source snapshot as `v0.8.0-r2` on 2026-11-15; the older `v0.8.0` pre-release placeholder remains untouched. RBL Studio 0.8.1 was published as [`v0.8.1`](https://github.com/Reiwa-111/RBL/releases/tag/v0.8.1) on 2026-11-17; see the release manifest.
+**Current source tree:** root VERSION, CLI and bundled compiler binaries report 0.8.2. This roadmap describes the published 0.8.2 release and the engineering milestones that follow it. RBL Studio 0.8.2 was published on 2026-12-29 as [`v0.8.2`](https://github.com/Reiwa-111/RBL/releases/tag/v0.8.2) from the tagged repository source tree. GitHub published the full 0.8.0 source snapshot as `v0.8.0-r2` on 2026-11-15; the older `v0.8.0` pre-release placeholder remains untouched. RBL Studio 0.8.1 was published as [`v0.8.1`](https://github.com/Reiwa-111/RBL/releases/tag/v0.8.1) on 2026-11-17; see the release manifest.
 
 ## Principles
 
