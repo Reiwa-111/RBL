@@ -36,6 +36,16 @@ class SaveDirfdSecurityTests(unittest.TestCase):
         self.assertNotIn("std::filesystem::rename(temporary, target", function)
         self.assertNotIn("std::filesystem::create_hard_link(temporary, target", function)
 
+    def test_save_serializes_scintilla_utf8_without_wxstring_roundtrip(self) -> None:
+        function = self.save_document
+        read_length = function.index("const int editor_text_length = document.editor->GetTextLength();")
+        read_buffer = function.index("const auto editor_text = document.editor->GetTextRaw();", read_length)
+        copy_bytes = function.index("utf8_text.assign(editor_text.data(), editor_text_size)", read_buffer)
+        self.assertLess(read_length, read_buffer)
+        self.assertLess(read_buffer, copy_bytes)
+        self.assertIn("editor_text.length() != editor_text_size", function[read_buffer:copy_bytes])
+        self.assertNotIn("document.editor->GetText().ToUTF8()", function)
+
     def test_metadata_at_apis_are_declared_and_used(self) -> None:
         header = METADATA_HEADER.read_text(encoding="utf-8")
         for api in ("ReadFileAt(", "QueryFileIdentityAt(", "QueryEntryIdentityAt(",

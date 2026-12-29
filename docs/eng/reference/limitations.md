@@ -1,6 +1,6 @@
-# last verified: v0.8.1 | 2026.11.17 | CURRENT 0.8.1 CONTRACT REVIEW
+# last verified: v0.8.2 | 2026.12.29 | CURRENT 0.8.2 CONTRACT REVIEW
 
-## Reference: RBL 0.8.1 limitations
+## Reference: RBL 0.8.2 limitations
 
 This list deliberately distinguishes implemented language behavior from proposed features. An omitted construct is not necessarily a design rejection; it means the current compiler/runtime does not promise support for it.
 
@@ -8,7 +8,7 @@ This list deliberately distinguishes implemented language behavior from proposed
 
 - x86-64 Linux ELF64 and x86-64 Windows PE/COFF only.
 - One source file per program; no source `import`, modules or multi-file compilation.
-- No global variables or constants.
+- No user-declared global variables or constants. The predefined `rbl.math.pi` and `rbl.math.e` values are the only built-in qualified floating-point constants; they are not user declarations.
 - No exceptions, `try`/`catch`/`finally`, `raise` or `defer`.
 - No lambda expressions or closures.
 - No default, variadic or named arguments; no overload resolution.

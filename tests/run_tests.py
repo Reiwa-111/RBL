@@ -32,6 +32,7 @@ CASES=[
 ("tests/cases/string_concat.rbl",0,"hello RBL\ntrue\n",""),
 ("tests/cases/evaluation_timing.rbl",1,"","function 'takes_one' expects 1 argument(s), got 2"),
 ("tests/cases/error_set_twice.rbl",1,"","already declared"),
+("tests/cases/error_set_twice_in_helper.rbl",1,"","already declared"),
 ("tests/cases/error_let_unknown.rbl",1,"RHS RUNS FIRST\n","not declared"),
 ("tests/cases/error_short_circuit.rbl",1,"","variable 'missing_variable' not found"),
 ("tests/cases/error_randome.rbl",1,"", "unknown method 'rbl.randome.int'"),

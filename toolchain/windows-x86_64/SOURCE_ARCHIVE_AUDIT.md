@@ -1,4 +1,19 @@
-> Historical local source-archive verification evidence. These archives are not part of the current 0.8.1 repository release or installed payload.
+> Historical local source-archive verification evidence. These archives are not part of the current 0.8.2 repository release or installed payload.
+>
+> Current 0.8.2 disposition (2026-12-29): the local source-material bundle
+> described below is historical audit material only. The current build/install
+> path does not copy it into `source/`, and the GitHub release policy publishes
+> the tagged repository source tree without separate corresponding-source
+> archives. Older packaging instructions and release-blocker labels in this
+> dated audit are historical, not the current 0.8.2 release policy. This does
+> not waive third-party obligations for any bundled binaries that are
+> redistributed; this document is not legal advice or legal sign-off.
+>
+> CVE-2026-90801 remains an upstream vulnerability in the bundled Binutils
+> 2.47-4 source/runtime. On 2026-12-29 the owner accepted residual risk strictly
+> for the supported compiler-generated COFF workflow, closing it as a 0.8.2
+> release blocker by risk acceptance only. This is not an upstream fix, a
+> non-applicability finding, or a claim that arbitrary ELF/object input is safe.
 
 # last verified: v0.8.0 | 2026.11.12 | SOURCE ARCHIVE AUDIT
 
@@ -24,16 +39,19 @@ archive; it does not require a 21st unique source archive.
 - The public-domain Windows default-manifest source package contains genrc.py
   whose SHA-256 matches its PKGBUILD.
 
-The source archives and logs are retained locally under
-build/toolchain-source-audit-20261111/. They are not committed into this
-repository and are not embedded in the 43-file Windows toolchain runtime subtree.
-The source-material bundle is separately assembled at
-  build/source-material/RBL-0.8.0-Windows-Source-Materials-20261111-final-reviewed.tar.zst;
-fresh Windows build payloads and installations now include it as
-`source/Windows-toolchain-source.tar.zst` with a verified SHA-256 sidecar. It is
-still not attached to the published pre-release; any future binary release must
-attach this source archive alongside the matching binaries (or use another
-legally sufficient source-distribution method reviewed before release).
+The source archives and logs were staged under
+build/toolchain-source-audit-20261111/ for this historical audit. That directory
+is not present in the current checkout. The archives were not committed into
+this repository or embedded in the 43-file Windows toolchain runtime subtree.
+The historical source-material bundle was assembled at
+  build/source-material/RBL-0.8.0-Windows-Source-Materials-20261111-final-reviewed.tar.zst.
+That file and the external Gate F evidence are also not present in the current
+checkout. It is not part of the current 0.8.2 repository tree or installed
+payload, and the current build script does not copy it into `source/`. The prior
+statement that fresh payloads included this archive was an older packaging plan
+and is superseded by the current source-tree-only release policy. Any
+distribution of bundled binaries still requires a separate review of applicable
+third-party source and notice obligations.
 
 ## Signature verification
 
@@ -43,18 +61,19 @@ All 20 source archives were signed by the MSYS2 developer key with fingerprint:
 
 The fingerprint matches the lazka developer key in the official
 [MSYS2 keyring documentation](https://www.msys2.org/dev/keyring/), which states
-that each developer key is signed by at least three MSYS2 master keys.
-Verification output is retained in the external dated verification directory
-`verification/2026-11-11-Gate-F/02_gpg_verify.log` and its full 25-signature
-rerun `rust-addendum/08_gpg_verify_all_25.log`.
+that each developer key is signed by at least three MSYS2 master keys. The
+historical audit referenced verification output at
+`verification/2026-11-11-Gate-F/02_gpg_verify.log` and the full 25-signature
+rerun `rust-addendum/08_gpg_verify_all_25.log`; that dated directory is not
+present in the current checkout.
 
-The current source set contains 20 exact-version source archives. The Binutils
+The historical audit covered 20 exact-version source archives. The Binutils
 2.47-4 source archive and its corresponding binary package were independently
 verified with the same keyring; the zlib 1.4-2 binary package and the MSYS2
 keyring package signatures also verify. The previous Binutils 2.47-3 source
-archive is retained locally as superseded provenance, but is not part of the
-current 20-package source set. This is cryptographic archive verification, not
-a legal opinion.
+archive was retained during that audit as superseded provenance, but is not part
+of the 20-package source set and is not present in the current checkout. This
+is cryptographic archive verification, not a legal opinion.
 
 ## Exact source archives
 
@@ -124,24 +143,22 @@ runtime bundle does not contain readelf or the other general-purpose Binutils
 inspection tools. The old binaries are backed up at
 build/backups/toolchain-binutils-pre-2.47-4-20261110/.
 
-## Remaining release blockers
+## Historical distribution and security review notes (superseded status)
 
-- The 20 source archives and signatures have been assembled into a new
+- Historical note: the 20 source archives and signatures were assembled into a
   source-material archive at
   build/source-material/RBL-0.8.0-Windows-Source-Materials-20261111-final-reviewed.tar.zst.
-  SHA-256 is recorded in the external Gate F report and `bundle_sha256.txt`;
-  it is omitted here because this document is embedded in that archive.
-  This supersedes the lost 2026-11-10 archive and is not claimed byte-identical.
-  Its 55 SHA256SUMS records passed after extraction, covering every other file
-  (20 source archives, 20 detached signatures, five binary packages, five
-  package signatures and audit metadata). The Windows build script copies this
-  archive into `source/`; the installer verifies and preserves it. The public
-  pre-release still lacks both binary and corresponding-source assets, so keep
-  their pairing when publishing.
-- No alternative written-offer procedure has been legally reviewed. A release
-  that includes the complete corresponding-source archive with each matching
-  binary distribution is the selected technical delivery path, but this audit
-  is not legal advice or formal legal sign-off.
+  The archive, external Gate F report and `bundle_sha256.txt` are not present in
+  the current checkout. The 2026-11 audit recorded that the 55 SHA256SUMS records
+  passed after extraction, covering every other file (20 source archives, 20
+  detached signatures, five binary packages, five package signatures and audit
+  metadata). This archive is not copied by the current 0.8.2 Windows build or
+  installer and is not a GitHub release asset.
+- At the time of this historical audit, no alternative written-offer procedure
+  had been legally reviewed. This remains a legal question for any distribution
+  that triggers corresponding-source obligations; the current source-tree-only
+  release format does not itself settle those obligations. This audit is not
+  legal advice or formal legal sign-off.
 - The bundled Binutils package was updated to 2.47-4. The [MSYS2 security
   index](https://packages.msys2.org/security) explicitly lists CVE-2026-90801
   against `mingw-w64-binutils 2.47-4`; the [installed UCRT64 package
@@ -181,9 +198,12 @@ The default RBL invocation assembles one compiler-generated COFF object and
 links it with the bundled runtime objects; it does not accept arbitrary
 user-supplied object files or pass `--gc-sections -w`. This narrows the normal
 workflow exposure, but is not proof that the bundled linker is unaffected.
-Keep CVE-2026-90801 **UNRESOLVED / RELEASE BLOCKING** pending a fixed linker or a
-source-level proof that the exact vulnerable condition cannot occur in the
-supported workflow. The [Debian tracker](https://security-tracker.debian.org/tracker/CVE-2026-90801)
+  At the time of this source-level review, the CVE was recorded as
+  **UNRESOLVED / RELEASE BLOCKING** pending a fixed linker or a source-level
+  proof that the exact vulnerable condition cannot occur in the supported
+  workflow. The later 2026-12-29 owner risk acceptance is recorded at the top
+  of this audit and in the current release manifest; it does not fix the issue.
+  The [Debian tracker](https://security-tracker.debian.org/tracker/CVE-2026-90801)
 still lists the current 2.47.50 snapshot as vulnerable/unfixed, while
 [Ubuntu's advisory](https://ubuntu.com/security/CVE-2026-90801) lists Noble as
 “Needs evaluation” (Medium, CVSS 5.3). See also the package's live

@@ -1,13 +1,11 @@
-# last verified: v0.8.1 | 2026.11.17 | UBUNTU 24.04 NATIVE AND FLATPAK SCOPE
+# last verified: v0.8.2 | 2026.12.29 | UBUNTU 24.04 NATIVE AND FLATPAK SCOPE
 
 ## Варианты Linux runtime
 
-**Текущий статус (2026-11-17):** native Linux GUI на wxWidgets и Rust worker
-версии 0.8.1 собраны, установка через `installer/install_linux.sh` проверена
-на Ubuntu 24.04 с системным wxWidgets 3.2.4 (`RBL_USE_SYSTEM_WX=1`). RBL Studio 0.8.1 опубликован как [`v0.8.1`](https://github.com/Reiwa-111/RBL/releases/tag/v0.8.1) 2026-11-17. Локальный Flatpak payload собран
-и установлен; sandbox CLI `version`, `doctor`, `check` и `run` прошли.
-Интерактивный Flatpak GUI/display/portal acceptance и Flathub publication
-остаются непроверенными.
+**Текущий статус (2026-12-29):** дерево 0.8.2 сохраняет тот же native Linux
+build wxWidgets GUI и Rust worker и путь `installer/install_linux.sh`,
+проверенные на базе 0.8.1 (Ubuntu 24.04, системный wxWidgets 3.2.4,
+`RBL_USE_SYSTEM_WX=1`). RBL Studio 0.8.1 опубликован как [`v0.8.1`](https://github.com/Reiwa-111/RBL/releases/tag/v0.8.1) 2026-11-17; 0.8.2 — финальная релизная версия, готовая к публикации tagged source tree. Описанный здесь Linux GUI/install path проверялся на базе 0.8.1; Linux CTest после декабрьских изменений 0.8.2 отмечен как PASS по подтверждению владельца проекта, при этом исходные test artifacts в рамках этой проверки независимо не перепроверялись. Локальный Flatpak payload был собран и установлен на 0.8.1; sandbox CLI `version`, `doctor`, `check` и `run` прошли. Интерактивный Flatpak GUI/display/portal acceptance и Flathub publication остаются непроверенными.
 
 Для GUI RBL Studio предусмотрены два варианта поставки:
 
@@ -62,7 +60,7 @@ bash installer/install_linux.sh --build-dir build/linux-ubuntu2404
 ## Flatpak (локальный bundle и CLI acceptance пройдены; GUI acceptance ожидает)
 
 Flatpak остаётся независимым от проверенного native Linux build/install path.
-Payload 0.8.1 подготовлен, локальный bundle собран и установлен в user
+Payload 0.8.2 подготовлен, локальный bundle собран и установлен в user
 installation Ubuntu 24.04 WSL; sandbox CLI `version`, `doctor`, `check` и `run`
 прошли. wx GUI внутри sandbox не запускался, поэтому интерактивный display,
 file-dialog, portal и multi-monitor acceptance остаются непроверенными. Это
@@ -76,18 +74,18 @@ CPython runtime и LLVM tools.
 Подготовка и сборка локального bundle:
 
 ```sh
-RBL_USE_SYSTEM_WX=1 bash tools/build_wx_ide.sh build/output/wx-ui-linux-0.8.1
+RBL_USE_SYSTEM_WX=1 bash tools/build_wx_ide.sh build/output/wx-ui-linux-0.8.2
 python3 tools/prepare_flatpak_payload.py \
-  --build-dir build/output/wx-ui-linux-0.8.1 \
+  --build-dir build/output/wx-ui-linux-0.8.2 \
   --output "$HOME/rblstudio-flatpak-payload"
 ln -s "$HOME/rblstudio-flatpak-payload" build/flatpak-payload
 flatpak install flathub org.gnome.Platform//51 org.gnome.Sdk//51
 flatpak-builder --state-dir="$HOME/.cache/rblstudio-flatpak-builder" \
   --force-clean --repo="$HOME/rblstudio-flatpak-repo" \
   "$HOME/rblstudio-flatpak-build" packaging/flatpak/com.reiwa.rblstudio.yml
-flatpak build-bundle "$HOME/rblstudio-flatpak-repo" "$HOME/RBLStudio-0.8.1-linux-x86_64.flatpak" \
+flatpak build-bundle "$HOME/rblstudio-flatpak-repo" "$HOME/RBLStudio-0.8.2-linux-x86_64.flatpak" \
   com.reiwa.rblstudio
-flatpak install --user "$HOME/RBLStudio-0.8.1-linux-x86_64.flatpak"
+flatpak install --user "$HOME/RBLStudio-0.8.2-linux-x86_64.flatpak"
 flatpak run com.reiwa.rblstudio
 ```
 

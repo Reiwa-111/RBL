@@ -16,7 +16,7 @@
 #endif
 
 #ifndef RBL_VERSION
-#define RBL_VERSION "0.8.1"
+#define RBL_VERSION "0.8.2"
 #endif
 
 static char *read_file_asm(const char*path,size_t*out_len){FILE*f=fopen(path,"rb");if(!f){perror(path);exit(1);}fseek(f,0,SEEK_END);long n=ftell(f);rewind(f);if(n<0)fatal("cannot stat input");char*s=xmalloc((size_t)n+1);if(fread(s,1,(size_t)n,f)!=(size_t)n){perror("read");exit(1);}s[n]=0;fclose(f);*out_len=(size_t)n;return s;}
@@ -33,8 +33,8 @@ static void validate_source_bytes(const char *file,const char *src,size_t length
     }
 }
 static int promote_staged_asm(FILE *staged,const char *outpath){
-    if(fflush(staged)!=0){perror("rblc-asm: flush staged assembly");return 1;}
-    if(fseek(staged,0,SEEK_SET)!=0){perror("rblc-asm: rewind staged assembly");return 1;}
+    if(fflush(staged)!=0){perror("rblc-asm: flush staged assembly");fclose(staged);return 1;}
+    if(fseek(staged,0,SEEK_SET)!=0){perror("rblc-asm: rewind staged assembly");fclose(staged);return 1;}
     size_t path_len=strlen(outpath);
     if(path_len>SIZE_MAX-64){fprintf(stderr,"rblc-asm: output path is too long\n");return 1;}
     char*temporary=xmalloc(path_len+64);
@@ -115,7 +115,7 @@ int main(int argc,char**argv){
        after parsing; the assembly itself goes to a throwaway stream. */
     diagnostic_set_stage(DIAG_STAGE_CODEGEN);
     if(check){FILE*sink=tmpfile();if(!sink){fprintf(stderr,"rblc-asm: cannot create a temporary file for --check\n");return 1;}emit_program(sink,&prog,input);int failed=0;if(fflush(sink)!=0){perror("rblc-asm: flush --check sink");failed=1;}if(fclose(sink)!=0){perror("rblc-asm: close --check sink");failed=1;}if(failed)return 1;printf("OK: %s\n",input);program_index_free(&prog);free_tokens(toks,nt);free(src);return 0;}
-    char buf[4096];if(!outpath){snprintf(buf,sizeof(buf),"%s.s",input);outpath=buf;}
+    char buf[4096];if(!outpath){int wr=snprintf(buf,sizeof(buf),"%s.s",input);if(wr<0||wr>=(int)sizeof(buf)){fprintf(stderr,"rblc-asm: output path too long: %s\n",input);return 2;}outpath=buf;}
     /* Codegen diagnostics call fatal_at(), which exits the process. Stage the
        assembly first so a failed codegen cannot truncate an existing -S file
        or leave a partial assembly artifact behind. */

@@ -362,8 +362,11 @@ def answer_dialog(pid: int, title: str, command_id: int) -> None:
         selected = next((item for item in button_details if item[0] == buttons[0]), None)
         if selected:
             print(f"{title}: selected button {selected[2]!r} (id={selected[1]})", flush=True)
-        focus_native_dialog(dialog, buttons[0])
-        click_control(buttons[0])
+        # wxMessageBox button controls may report child ID 0 on wxMSW. Once
+        # the requested Yes/No caption has been identified, BM_CLICK delivers
+        # the native button action deterministically without depending on the
+        # desktop cursor position or foreground-input timing.
+        win32gui.SendMessage(buttons[0], win32con.BM_CLICK, 0, 0)
     elif command_id not in (2, 6, 7):
         win32gui.PostMessage(dialog, win32con.WM_COMMAND, command_id, 0)
     else:
@@ -584,6 +587,13 @@ def main() -> int:
         config_dir = pathlib.Path(tempfile.mkdtemp(prefix="rbl-wx-roundtrip-profile-"))
         atexit.register(shutil.rmtree, config_dir, ignore_errors=True)
     env["RBL_STUDIO_CONFIG_DIR"] = str(config_dir)
+    # The first-launch setup wizard is modal and blocks the native Save As
+    # dialog driven below; seed its completed flag in the test profile
+    # (worker/python are already pinned via env above).
+    setup_seed = config_dir / "ui.ini"
+    if not setup_seed.exists():
+        config_dir.mkdir(parents=True, exist_ok=True)
+        setup_seed.write_text("[Setup]\nCompleted=1\n", encoding="utf-8")
 
     cases = {
         "utf8-lf": TEXT.encode("utf-8"),
@@ -1021,7 +1031,77 @@ def main() -> int:
             if process.poll() is None:
                 terminate_tree(process.pid)
 
-    total = len(cases) + len(malformed) + 18
+    # Closing an unmodified tab and reopening it restores the document.
+    reopen_bytes = b'func main() {\n    print("reopen me")\n}\n'
+    reopen_path = fixture_dir / "reopen-closed-тест.rbl"
+    reopen_path.write_bytes(reopen_bytes)
+    process = subprocess.Popen([str(GUI), str(reopen_path)], cwd=ROOT, env=env)
+    try:
+        time.sleep(1.5)
+        frame = main_frame(process.pid)
+        wait_editor_length(frame, len(reopen_bytes))
+        win32gui.PostMessage(frame, win32con.WM_COMMAND, 6004, 0)  # ID_CloseTab
+        time.sleep(0.5)
+        win32gui.PostMessage(frame, win32con.WM_COMMAND, 6040, 0)  # ID_ReopenClosedTab
+        editor = editor_hwnd(frame)
+        wait_editor_length(frame, len(reopen_bytes))
+        if reopen_path.read_bytes() != reopen_bytes:
+            failures.append("reopen-closed-tab")
+            print("reopen-closed-tab: FAIL", flush=True)
+        else:
+            print("reopen-closed-tab: PASS", flush=True)
+    finally:
+        if process.poll() is None:
+            terminate_tree(process.pid)
+
+    # An edited UTF-16LE buffer must round-trip as UTF-16LE with BOM and CRLF.
+    utf16_edited_path = fixture_dir / "edited-utf16le-тест.rbl"
+    utf16_edited_path.write_bytes(b"\xff\xfe" + TEXT.replace("\n", "\r\n").encode("utf-16le"))
+    utf16_edited = 'func main() {\r\n    print("edited Космос")\r\n}\r\n'
+    process = subprocess.Popen([str(GUI), str(utf16_edited_path)], cwd=ROOT, env=env)
+    try:
+        time.sleep(1.5)
+        frame = main_frame(process.pid)
+        editor = editor_hwnd(frame)
+        wait_editor_nonempty(editor)
+        set_editor_text(process.pid, editor, utf16_edited.encode("utf-8"))
+        win32gui.PostMessage(frame, win32con.WM_COMMAND, SAVE_COMMAND_ID, 0)
+        time.sleep(0.6)
+        expected_utf16 = b"\xff\xfe" + utf16_edited.encode("utf-16le")
+        if utf16_edited_path.read_bytes() != expected_utf16:
+            failures.append("edited-utf16le-save")
+            print("edited-utf16le-save: FAIL", flush=True)
+        else:
+            print("edited-utf16le-save: PASS (exact UTF-16LE BOM+CRLF bytes)", flush=True)
+    finally:
+        if process.poll() is None:
+            terminate_tree(process.pid)
+
+    # Renaming the open file away is treated like deletion: Save must ask
+    # before recreating the original path and must not touch the renamed file.
+    rename_bytes = b'func main() {\n    print("before")\n}\n'
+    renamed_path = fixture_dir / "renamed-while-open-тест.rbl"
+    renamed_path.write_bytes(rename_bytes)
+    moved_path = fixture_dir / "renamed-while-open-moved.rbl"
+    process = subprocess.Popen([str(GUI), str(renamed_path)], cwd=ROOT, env=env)
+    try:
+        time.sleep(1.5)
+        frame = main_frame(process.pid)
+        wait_editor_length(frame, len(rename_bytes))
+        renamed_path.rename(moved_path)
+        win32gui.PostMessage(frame, win32con.WM_COMMAND, SAVE_COMMAND_ID, 0)
+        answer_dialog(process.pid, "File deleted", 6)  # Yes / recreate at original path
+        if (not renamed_path.is_file() or renamed_path.read_bytes() != rename_bytes
+                or moved_path.read_bytes() != rename_bytes):
+            failures.append("rename-while-open-recreate")
+            print("rename-while-open-recreate: FAIL", flush=True)
+        else:
+            print("rename-while-open-recreate: PASS", flush=True)
+    finally:
+        if process.poll() is None:
+            terminate_tree(process.pid)
+
+    total = len(cases) + len(malformed) + 21
     print(f"wx GUI file round-trip: {total - len(failures)}/{total} passed")
     if owns_fixture_dir and not failures:
         shutil.rmtree(fixture_dir, ignore_errors=True)

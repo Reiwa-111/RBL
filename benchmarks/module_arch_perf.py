@@ -93,7 +93,15 @@ def main() -> int:
     with tempfile.TemporaryDirectory(prefix="rbl-module-perf-", dir=build_dir) as td:
         temp = Path(td)
         amalgamated_source = temp / "rblc_amalgamated.c"
-        chunks = ['#include "rblc_internal.h"\n']
+        # driver.c defines the POSIX feature-test level before including any
+        # system headers. Keep that preamble ahead of the shared internal header
+        # when merging translation units; otherwise strict C11 hides lstat().
+        chunks = [
+            "#ifndef _WIN32\n"
+            "#define _POSIX_C_SOURCE 200809L\n"
+            "#endif\n"
+            '#include "rblc_internal.h"\n'
+        ]
         for name in SOURCES:
             body = (ROOT / "compiler" / name).read_text(encoding="utf-8")
             body = body.replace('#include "rblc_internal.h"', "")

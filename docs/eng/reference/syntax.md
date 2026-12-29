@@ -1,8 +1,8 @@
-# last verified: v0.8.1 | 2026.11.17 | CURRENT 0.8.1 CONTRACT REVIEW
+# last verified: v0.8.2 | 2026.12.29 | CURRENT 0.8.2 CONTRACT REVIEW
 
-## Reference: RBL 0.8.1 syntax
+## Reference: RBL 0.8.2 syntax
 
-This page describes the syntax implemented by the RBL 0.8.1 frontend. Bounded f-string format specifications are part of the language contract. Proposals for future versions are not part of this specification.
+This page describes the syntax implemented by the RBL 0.8.2 frontend. Bounded f-string format specifications are part of the language contract. Proposals for future versions are not part of this specification.
 
 ## Programs and functions
 
@@ -21,7 +21,7 @@ func main() (
 
 A function declaration has the form `func name(parameters) ReturnType (` followed by its body and a closing `)`. The return-type annotation is optional; without one, a function that returns no value produces `Unit`. Parameter types follow parameter names. Parameter values are checked against the declared types when the function is called.
 
-Recursive calls are supported. Functions are not overloaded by signature; when a function name is declared more than once, the last definition is used (covered by `duplicate_functions.rbl`). Return-type annotations are parsed but are not enforced by the runtime in 0.8.1; do not treat them as a statically verified return contract.
+Recursive calls are supported. Functions are not overloaded by signature; when a function name is declared more than once, the last definition is used (covered by `duplicate_functions.rbl`). Return-type annotations are parsed but are not enforced by the runtime in 0.8.2; do not treat them as a statically verified return contract.
 
 ## Declaring and updating variables
 
@@ -273,4 +273,4 @@ Global built-ins and namespace functions are available without `import`. See the
 
 ## Not implemented
 
-See the [complete limitations list](limitations.md): imports, multi-file compilation, globals/constants, exceptions, `defer`, lambdas/closures, named/default/variadic arguments, overloads, async/await, destructuring, slices and negative indexing.
+See the [complete limitations list](limitations.md): imports, multi-file compilation, user-declared global variables/constants, exceptions, `defer`, lambdas/closures, named/default/variadic arguments, overloads, async/await, destructuring, slices and negative indexing. The predefined `rbl.math.pi` and `rbl.math.e` values are built-in namespace constants, not user-declared globals.

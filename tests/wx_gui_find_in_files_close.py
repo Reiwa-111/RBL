@@ -4,14 +4,14 @@ root=pathlib.Path.cwd();build_dir=pathlib.Path(os.environ.get('RBL_STUDIO_GUI_BU
 fixture=pathlib.Path(tempfile.mkdtemp(prefix='gui-search-close-',dir=build_dir))
 payload=b'RBL_SEARCH_CANCEL_TEST '+b'x'* (256*1024-24)
 for i in range(512): (fixture/f'file-{i:04d}.txt').write_bytes(payload)
-profile=pathlib.Path(tempfile.mkdtemp(prefix='rblstudio-search-cancel-'));(profile/'ui.ini').write_text('[Workspace]\nRoot='+fixture.as_posix()+'\n')
+profile=pathlib.Path(tempfile.mkdtemp(prefix='rblstudio-search-cancel-'));(profile/'ui.ini').write_text('[Setup]\nCompleted=1\n[Workspace]\nRoot='+fixture.as_posix()+'\n')
 env=os.environ.copy();env['RBL_STUDIO_CONFIG_DIR']=str(profile);env['RBL_STUDIO_WORKER']=str(worker);env['RBL_PYTHON']=__import__('sys').executable
 def frame_for(pid):
  out=[];win32gui.EnumWindows(lambda h,_:out.append(h) if win32gui.IsWindowVisible(h) and win32process.GetWindowThreadProcessId(h)[1]==pid and win32gui.GetWindowText(h)=='RBL Studio' else None,None)
  if not out:raise RuntimeError('main frame missing')
  return out[0]
 def start_search(pid):
- frame=frame_for(pid);win32gui.PostMessage(frame,win32con.WM_COMMAND,6025,0);dlg=0
+ frame=frame_for(pid);win32gui.PostMessage(frame,win32con.WM_COMMAND,6027,0);dlg=0
  for _ in range(50):
   time.sleep(.1);ds=[];win32gui.EnumWindows(lambda h,_:ds.append(h) if win32gui.IsWindowVisible(h) and win32process.GetWindowThreadProcessId(h)[1]==pid and win32gui.GetWindowText(h)=='Find in Files' else None,None)
   if ds:dlg=ds[0];break

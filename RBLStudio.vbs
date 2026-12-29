@@ -1,7 +1,7 @@
-' Hidden-window wxWidgets launcher. Arguments are passed directly to the GUI.
+' wxWidgets launcher. Keep the script host hidden, but show the IDE window.
 Option Explicit
 
-Dim shell, fso, root, gui, worker, buildDir, pointerPath, stream, allowLegacy, args, i
+Dim shell, fso, root, gui, worker, buildDir, pointerPath, stream, args, i
 Set shell = CreateObject("WScript.Shell")
 Set fso = CreateObject("Scripting.FileSystemObject")
 root = fso.GetParentFolderName(WScript.ScriptFullName)
@@ -31,29 +31,19 @@ Else
     End If
 End If
 
-allowLegacy = shell.ExpandEnvironmentStrings("%RBL_STUDIO_ALLOW_LEGACY%")
-If Len(gui) = 0 And allowLegacy = "1" Then
-    If fso.FileExists(root & "\target\release\rbl-studio.exe") Then
-        gui = root & "\target\release\rbl-studio.exe"
-    ElseIf fso.FileExists(root & "\target\x86_64-pc-windows-gnu\release\rbl-studio.exe") Then
-        gui = root & "\target\x86_64-pc-windows-gnu\release\rbl-studio.exe"
-    End If
-    If Len(gui) = 0 Then WScript.Quit 1
-ElseIf Len(gui) = 0 Then
+If Len(gui) = 0 Then
     WScript.Echo "RBL Studio wxWidgets build was not found."
     WScript.Quit 1
 End If
 
-If allowLegacy <> "1" Or InStr(1, gui, "rbl-studio-wx.exe", vbTextCompare) > 0 Then
-    shell.Environment("PROCESS")("RBL_STUDIO_ROOT") = root
-    shell.Environment("PROCESS")("RBL_STUDIO_WORKER") = worker
-End If
+shell.Environment("PROCESS")("RBL_STUDIO_ROOT") = root
+shell.Environment("PROCESS")("RBL_STUDIO_WORKER") = worker
 
 args = QuoteWindowsArgument(gui)
 For i = 0 To WScript.Arguments.Count - 1
     args = args & " " & QuoteWindowsArgument(WScript.Arguments(i))
 Next
-shell.Run args, 0, False
+shell.Run args, 1, False
 
 Function QuoteWindowsArgument(value)
     Dim result, slashCount, ch, j

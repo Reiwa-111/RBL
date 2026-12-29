@@ -1,4 +1,4 @@
-﻿RBL Studio 0.8.1 Windows runtime bundle - third-party notices
+﻿RBL Studio 0.8.2 Windows runtime bundle - third-party notices
 
 This directory redistributes wxWidgets and the runtime/dependency DLLs listed
 by the exact MSYS2 UCRT64 package versions below. Corresponding license texts
@@ -44,7 +44,7 @@ directories are copied separately; their COPYING files are byte-identical.
 The repository records upstream source URLs, package versions, hashes and
 historical source-archive verification in toolchain/windows-x86_64/SOURCE_CODE.md
 and SOURCE_ARCHIVE_AUDIT.md. Separate Windows toolchain and Rust corresponding-
-source archives are not included in the current 0.8.1 repository release or
+source archives are not included in the current 0.8.2 repository release or
 build/install payload. The GitHub release model publishes the tagged repository
 source tree directly and does not create separate ZIP or source archives. This
 format does not waive any third-party obligations that apply to bundled binaries;
@@ -54,6 +54,8 @@ The verified official Python.org package SHA-256 is
 90905e64a840557d8c1bc4f5b74db3d7ee85e3ffb217611cac1c7813acea4159.
 The upstream LICENSE.txt and full CPython/third-party license inventory under
 runtime/python/licenses are retained. See runtime/python/UPSTREAM.md.
-Corresponding CPython and python-build-standalone source archives are included
-under source/ with SHA-256 sidecars.
+The upstream embeddable ZIP itself is not included in the repository or the
+build/install payload. Its upstream URL and SHA-256 are recorded in
+runtime/python/UPSTREAM.md; the pruned runtime files and applicable license texts
+are retained in the repository.
 This inventory is not legal certification.

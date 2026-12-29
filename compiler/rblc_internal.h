@@ -114,7 +114,7 @@ typedef struct {
     size_t *function_index;
     size_t function_index_cap;
 } Program;
-typedef struct { Token *toks; size_t len; size_t pos; const char *file; } Parser;
+typedef struct { Token *toks; size_t len; size_t pos; const char *file; size_t depth; } Parser;
 
 typedef enum { ST_UNKNOWN, ST_INT, ST_FLOAT, ST_BOOL, ST_STR, ST_UNIT } StaticType;
 typedef struct { char *name; StaticType type; bool definitely_bound; } Var;
@@ -134,8 +134,8 @@ typedef struct {
 extern TargetKind g_target;
 
 /* Private cross-module API. Keep translation-unit-local helpers out of this list. */
-void fatal_at(SourcePos p, const char *fmt, ...);
-void fatal(const char *fmt, ...);
+_Noreturn void fatal_at(SourcePos p, const char *fmt, ...);
+_Noreturn void fatal(const char *fmt, ...);
 void diagnostic_set_source(const char *file, const char *source, size_t length);
 void diagnostic_set_stage(DiagnosticStage stage);
 SourcePos source_pos_advance(SourcePos pos, const char *text, size_t length);

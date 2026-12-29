@@ -138,7 +138,7 @@ def main() -> None:
             assert receive().get("event") == "ready"
 
             def run_burst(request_id: str, source_path: Path, text: str,
-                          marker: str, pause: float) -> tuple[object, int, int]:
+                          marker: str, pause: float) -> tuple[object, int, int, list[dict[str, object]]]:
                 send({
                     "command": "start", "request_id": request_id, "task": "run",
                     "workspace_root": str(ROOT),
@@ -147,18 +147,28 @@ def main() -> None:
                 time.sleep(pause)
                 output_bytes = 0
                 marker_count = 0
+                truncation_events: list[dict[str, object]] = []
+                event_order: list[str] = []
                 exit_code: object = None
                 while exit_code is None:
                     event = receive()
+                    event_order.append(str(event.get("event")))
                     if event.get("event") == "output":
                         output_text = str(event.get("text", ""))
                         output_bytes += len(output_text.encode("utf-8"))
                         marker_count += output_text.count(marker)
+                    elif event.get("event") == "output_truncated":
+                        assert event.get("request_id") == request_id, event
+                        truncation_events.append(event)
                     elif event.get("event") == "finished":
+                        assert event.get("request_id") == request_id, event
                         exit_code = event.get("exit_code")
                     elif event.get("event") == "error":
                         raise RuntimeError(str(event))
-                return exit_code, output_bytes, marker_count
+                if truncation_events:
+                    assert event_order.count("output_truncated") == 1, event_order
+                    assert event_order.index("output_truncated") < event_order.index("finished"), event_order
+                return exit_code, output_bytes, marker_count, truncation_events
 
             expected_bytes = OUTPUT_LINES * (len(payload.encode("utf-8")) + 1)
             expected_markers = OUTPUT_LINES * len(payload)
@@ -166,19 +176,26 @@ def main() -> None:
             # First task: stop consuming long enough to cover worker startup, fill the
             # bounded protocol/pipe queues, and activate the 2-second degraded mode.
             # The longer pause leaves margin for slower Windows process startup.
-            degraded_exit, degraded_bytes, degraded_markers = run_burst(
+            degraded_exit, degraded_bytes, degraded_markers, degraded_truncations = run_burst(
                 "backpressure", source, source_text, "X", 6.0
             )
             assert degraded_exit == 0, (degraded_exit, degraded_bytes)
+            assert len(degraded_truncations) == 1, degraded_truncations
+            assert int(degraded_truncations[0].get("dropped_frames", 0)) > 0, degraded_truncations
+            assert int(degraded_truncations[0].get("dropped_bytes", 0)) > 0, degraded_truncations
+            assert (
+                degraded_bytes + int(degraded_truncations[0]["dropped_bytes"]) == expected_bytes
+            ), (degraded_bytes, degraded_truncations, expected_bytes)
 
             # Second task: pause for less than the degradation deadline, then consume.
             # If degraded mode is not reset after the first queue drains, this task loses
             # output as soon as the writer channel fills again.
             recovery_expected = OUTPUT_LINES * (len(recovery_payload.encode("utf-8")) + 1)
-            recovery_exit, recovery_bytes, recovery_markers = run_burst(
+            recovery_exit, recovery_bytes, recovery_markers, recovery_truncations = run_burst(
                 "backpressure-recovery", recovery_source, recovery_text, "Y", 0.5
             )
             assert recovery_exit == 0, (recovery_exit, recovery_bytes)
+            assert not recovery_truncations, recovery_truncations
             assert recovery_bytes >= recovery_expected, (recovery_bytes, recovery_expected)
             assert recovery_markers == expected_markers, (recovery_markers, expected_markers)
             assert 0 < degraded_markers < expected_markers * 0.9, (
@@ -213,7 +230,9 @@ def main() -> None:
     print(
         "RBL Studio worker output backpressure/recovery: PASS "
         f"(degraded={degraded_markers}/{expected_markers}, recovery={recovery_markers}/{expected_markers} marker bytes; "
-        f"aggregate={degraded_bytes}/{expected_bytes} vs {recovery_bytes}/{recovery_expected})"
+        f"aggregate={degraded_bytes}/{expected_bytes} vs {recovery_bytes}/{recovery_expected}; "
+        f"truncation={degraded_truncations[0]['dropped_frames']} frames / "
+        f"{degraded_truncations[0]['dropped_bytes']} bytes)"
     )
 
 

@@ -125,7 +125,7 @@ static Function parse_function(Parser *p);
         StmtVec cb=parse_block(p);
         if(!have_case){ ifs.cond=cond; ifs.then_block=cb; have_case=true; }
         else{
-            if(ifs.elif_len==ifs.elif_cap){ ifs.elif_cap=ifs.elif_cap?ifs.elif_cap*2:4; ifs.elifs=xrealloc(ifs.elifs,ifs.elif_cap*sizeof(Elif)); }
+            if(ifs.elif_len==ifs.elif_cap){ if(ifs.elif_cap>SIZE_MAX/2/sizeof(Elif))fatal_at(pos,"too many switch cases");ifs.elif_cap=ifs.elif_cap?ifs.elif_cap*2:4; ifs.elifs=xrealloc(ifs.elifs,ifs.elif_cap*sizeof(Elif)); }
             ifs.elifs[ifs.elif_len].cond=cond; ifs.elifs[ifs.elif_len].body=cb; ifs.elif_len++;
         }
     }
@@ -367,8 +367,10 @@ static size_t g_struct_count = 0;
     while (!p_is(p,TOK_RPAREN)) {
         if (p_is(p,TOK_EOF)) fatal_at(p_peek(p)->pos,"unterminated struct body");
         char *fname = p_ident(p, "field name");
-        char *ftype = p_ident(p, "field type");   /* recorded for readers, values stay dynamic */
+        char *ftype = p_ident(p, "field type");   /* type is parsed for syntax only; values stay dynamic */
         (void)ftype;
+        for (size_t di = 0; di < n; di++)
+            if (!strcmp(fields[di], fname)) fatal_at(pos, "duplicate field '%s' in struct '%s'", fname, name);
         if (n == cap) { cap = cap ? cap * 2 : 8; fields = xrealloc(fields, cap * sizeof(char *)); }
         fields[n++] = fname;
     }
@@ -426,7 +428,6 @@ static size_t g_struct_count = 0;
 
  static Expr *parse_atom(Parser *p) {
     Token t=p_adv(p);
-    /*idk shit*/
     switch(t.kind) {
         case TOK_INT: { Expr *e=new_expr(t.pos,EX_INT); e->as.i=t.i; return e; }
         case TOK_FLOAT: { Expr *e=new_expr(t.pos,EX_FLOAT); e->as.f=t.f; return e; }
@@ -533,7 +534,7 @@ static size_t g_struct_count = 0;
                     k->as.f = !strcmp(name,"degrees") ? 57.29577951308232 : 0.017453292519943295;
                     return mk_binary(t.pos, B_MUL, f, k);
                 }
-                Expr *e=new_expr(t.pos,EX_CALL); e->as.call.callee=name; e->as.call.args=&(ExprVec){0};
+                Expr *e=new_expr(t.pos,EX_CALL); e->as.call.callee=name;
                 e->as.call.args=xmalloc(sizeof(ExprVec)); *e->as.call.args=args; return e;
             }
             if (p_is(p,TOK_DOT)) {
@@ -612,9 +613,13 @@ static size_t g_struct_count = 0;
 }
 
  static Expr *parse_unary(Parser *p) {
-    if (p_is(p,TOK_MINUS)) { SourcePos pos=p_adv(p).pos; Expr *e=new_expr(pos,EX_UNARY); e->as.unary.op=U_NEG; e->as.unary.expr=parse_unary(p); return e; }
-    if (p_is(p,TOK_NOT) || p_is(p,TOK_BANG)) { SourcePos pos=p_adv(p).pos; Expr *e=new_expr(pos,EX_UNARY); e->as.unary.op=U_NOT; e->as.unary.expr=parse_unary(p); return e; }
-    return parse_primary(p);
+    if (++p->depth > 512) fatal_at(p_peek(p)->pos,"expression nesting too deep");
+    Expr *e;
+    if (p_is(p,TOK_MINUS)) { SourcePos pos=p_adv(p).pos; e=new_expr(pos,EX_UNARY); e->as.unary.op=U_NEG; e->as.unary.expr=parse_unary(p); }
+    else if (p_is(p,TOK_NOT) || p_is(p,TOK_BANG)) { SourcePos pos=p_adv(p).pos; e=new_expr(pos,EX_UNARY); e->as.unary.op=U_NOT; e->as.unary.expr=parse_unary(p); }
+    else e=parse_primary(p);
+    p->depth--;
+    return e;
 }
  static Expr *parse_mul(Parser *p) {
     Expr *left=parse_unary(p);
@@ -652,6 +657,7 @@ static size_t g_struct_count = 0;
     return left;
 }
  static Expr *parse_expr(Parser *p) {
+    if (++p->depth > 512) fatal_at(p_peek(p)->pos,"expression nesting too deep");
     Expr *e=parse_or(p);
     /* Conditional expression, Python style and lowest precedence:
        `a if (cond) else b`. Only the taken branch is evaluated, so
@@ -668,9 +674,9 @@ static size_t g_struct_count = 0;
         Expr *els=parse_expr(p);
         Expr *t=new_expr(pos,EX_TERNARY);
         t->as.tern.cond=cond; t->as.tern.then_expr=e; t->as.tern.else_expr=els;
-        return t;
+        p->depth--; return t;
     }
-    return e;
+    p->depth--; return e;
 }
 
  static Stmt *parse_stmt(Parser *p) {
@@ -730,7 +736,7 @@ static size_t g_struct_count = 0;
         p_expect(p,TOK_ASSIGN,"="); Expr *v=parse_expr(p); Stmt *s=new_stmt(pos,ST_LET);s->as.assign.name=name;s->as.assign.value=v;return s;
     }
     if(p_is(p,TOK_RETURN)){
-        SourcePos pos=p_adv(p).pos; Expr *v=NULL; if(!p_is(p,TOK_RPAREN) && !p_is(p,TOK_RBRACE))v=parse_expr(p); Stmt *s=new_stmt(pos,ST_RETURN);s->as.ret=v;return s;
+        SourcePos pos=p_adv(p).pos; Expr *v=NULL; if(!p_is(p,TOK_RPAREN) && !p_is(p,TOK_RBRACE) && p_peek(p)->pos.line==pos.line)v=parse_expr(p); Stmt *s=new_stmt(pos,ST_RETURN);s->as.ret=v;return s;
     }
     if(p_is(p,TOK_IF)){
         SourcePos pos=p_adv(p).pos; IfStmt ifs={0};
@@ -778,6 +784,7 @@ static size_t g_struct_count = 0;
 }
 
  static StmtVec parse_block(Parser *p) {
+    if (++p->depth > 512) fatal_at(p_peek(p)->pos,"block nesting too deep");
     /* Parentheses are the only block delimiter in RBL 0.7.2. Braces are reserved
        for dictionary literals, so '{' is reported explicitly instead of being
        silently accepted as legacy syntax. */
@@ -788,7 +795,7 @@ static size_t g_struct_count = 0;
         if(p_is(p,TOK_EOF)) fatal_at(p_peek(p)->pos,"unterminated block");
         stmtvec_push(&v,parse_stmt(p));
     }
-    p_expect(p,TOK_RPAREN,"block end"); return v;
+    p_expect(p,TOK_RPAREN,"block end"); p->depth--; return v;
 }
 
  static Function parse_function(Parser *p) {
@@ -817,7 +824,7 @@ static size_t g_struct_count = 0;
 }
 
  Program parse_program(Token *toks, size_t n, const char *file) {
-    Parser p={toks,n,0,file}; Program prog={0};
+    g_struct_count=0; Parser p={toks,n,0,file,0}; Program prog={0};
     while(!p_is(&p,TOK_EOF)){
         if(p_is(&p,TOK_IDENT) && !strcmp(p_peek(&p)->text,"struct")){ (void)parse_struct(&p); continue; }
         if(!p_is(&p,TOK_FUNC)) fatal_at(p_peek(&p)->pos,"top-level declaration must start with func or struct");
@@ -825,6 +832,4 @@ static size_t g_struct_count = 0;
     }
     return prog;
 }
-
-/* ========================== CODEGEN SUPPORT ========================== */
 

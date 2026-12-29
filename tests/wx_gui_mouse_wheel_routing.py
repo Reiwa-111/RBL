@@ -92,7 +92,7 @@ def main() -> int:
         for index in range(1600):
             (fixture / f"entry-{index:04d}.txt").touch()
         (profile / "ui.ini").write_text(
-            "[Workspace]\nRoot=" + fixture.as_posix() + "\n", encoding="utf-8"
+            "[Setup]\nCompleted=1\n[Workspace]\nRoot=" + fixture.as_posix() + "\n", encoding="utf-8"
         )
 
         env = os.environ.copy()

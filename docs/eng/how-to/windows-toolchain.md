@@ -1,10 +1,10 @@
-# last verified: v0.8.1 | 2026.11.17 | WINDOWS 0.8.1 TOOLCHAIN / RELEASE POLICY
+# last verified: v0.8.2 | 2026.12.29 | WINDOWS 0.8.2 TOOLCHAIN / RELEASE POLICY
 
 ## How-to: Windows, MinGW-w64 and WSL
 
-RBL 0.8.1 can produce native x86-64 Windows executables (PE/COFF). On Windows, you can use a native MinGW-w64 toolchain or the WSL backend.
+RBL 0.8.2 can produce native x86-64 Windows executables (PE/COFF). On Windows, you can use a native MinGW-w64 toolchain or the WSL backend.
 
-**Supported host OS for the current 0.8.1 Windows distribution: Windows 10 or newer.** Windows 7, Windows 8 and Windows 8.1 are unsupported. The bundle uses app-local CPython 3.14.10 and the current MinGW-w64/UCRT64 toolchain, whose platform requirements exclude those older Windows releases. This applies to the complete IDE and CLI/compiler distribution, not just the generated-program Runtime.
+**Supported host OS for the current 0.8.2 Windows distribution: Windows 10 or newer.** Windows 7, Windows 8 and Windows 8.1 are unsupported. The bundle uses app-local CPython 3.14.10 and the current MinGW-w64/UCRT64 toolchain, whose platform requirements exclude those older Windows releases. This applies to the complete IDE and CLI/compiler distribution, not just the generated-program Runtime.
 
 ## Check toolchain availability
 
@@ -19,7 +19,7 @@ The portable Windows bundle first looks for its minimal private toolchain at `to
 
 The maintainer toolchain for building RBL Studio itself is **not part of the project**. MSYS2, the full GCC/C++ toolchain, Rust, CMake and desktop-development dependencies are maintainer-machine prerequisites; exact versions, download URLs, checksums and build steps are documented in [`toolchain/README.md`](../../../toolchain/README.md) and [`toolchain/requirements.json`](../../../toolchain/requirements.json). End users receive a prebuilt application and do not install or compile the IDE.
 
-Separate from those maintainer tools, the current 0.8.1 source checkout contains a 43-file, approximately 21.9 MB pruned MinGW runtime bundle (44 files on disk including its manifest) for compiling user RBL programs; the prebuilt Windows application stages the same backend. It contains the GCC driver, assembler, linker and required runtime inputs, but not GCC's C frontend or headers, so it cannot rebuild the IDE/bootstrap compiler. This backend is intentionally retained to meet clean-PC RBL compilation; removing it requires a replacement that still passes installed-program `check`/`run` acceptance without an external toolchain.
+Separate from those maintainer tools, the current 0.8.2 source checkout contains a 43-file, approximately 21.9 MB pruned MinGW runtime bundle (44 files on disk including its manifest) for compiling user RBL programs; the prebuilt Windows application stages the same backend. It contains the GCC driver, assembler, linker and required runtime inputs, but not GCC's C frontend or headers, so it cannot rebuild the IDE/bootstrap compiler. This backend is intentionally retained to meet clean-PC RBL compilation; removing it requires a replacement that still passes installed-program `check`/`run` acceptance without an external toolchain.
 
 RBL's normal Windows user-program path does not need a C compiler frontend: release bundles contain the RBL compiler and prebuilt Windows Runtime objects. The native build path assembles generated `.s` files with GNU `as` and links the resulting object plus Runtime objects through the GCC driver. RBL disables the GCC linker plugin (`-fno-use-linker-plugin`): RBL does not produce LTO objects, so the LTO plugin and `lto-wrapper` are not shipped. A full C toolchain (including `cc1.exe` and headers) is needed only by developers rebuilding the bootstrap compiler/Runtime (`python rbl.py bootstrap`). Normal commands do not rebuild shipped binaries based on file timestamps; if a required artifact is missing, a developer toolchain is required.
 
@@ -41,7 +41,7 @@ python tools\package_windows_toolchain.py --check
 The script writes a SHA-256 manifest and fails if a linker input or non-system DLL dependency is unresolved. The tested UCRT64 bundle is about 21 MiB; its exact size is recorded in the manifest.
 
 The bundle is not relicensed under Apache-2.0. Review the [third-party notices](../../../toolchain/windows-x86_64/THIRD_PARTY_NOTICES.md) for exact package versions and license metadata, the [source/provenance inventory](../../../toolchain/windows-x86_64/SOURCE_CODE.md), and the [historical source archive audit](../../../toolchain/windows-x86_64/SOURCE_ARCHIVE_AUDIT.md). The audit records 20 exact-version MSYS2 source archives (9 toolchain and 11 wx/runtime dependencies), signature checks and upstream hashes, including a locally assembled source-material archive from 2026-11-11. Those archives are audit/build evidence, not GitHub release assets or publication gates. GitHub Releases publish the tagged RBL source tree directly; no ZIP/portable archive, binary asset package or separate corresponding-source archive is required. Applicable third-party license obligations still matter if the bundled binaries are redistributed; this paragraph is not a legal certification. Binutils is 2.47-4; the linker emits PE/COFF and readelf is omitted, but BFD recognizes ELF input vectors. A source-level review confirmed `cache_bwrite` reachability during ordinary PE output writes; the exact vulnerable read-size condition remains unresolved upstream. The owner accepted residual risk only for the supported compiler-generated COFF workflow (no arbitrary object input and no `--gc-sections`), not as a fix or non-applicability finding.
-The Rust worker has a separate 28-crate active default-feature Cargo dependency/license inventory. Its notices and dependency provenance are maintained in the repository; a separately assembled corresponding-source archive is not a GitHub source-release deliverable or gate. See the [Rust worker notices](../../../rbl-ide/wx-ui/RUST_DEPENDENCY_NOTICES.md). The optional legacy-egui feature has a separate dependency graph and is not part of the shipped worker.
+The Rust worker has a separate 28-crate active default-feature Cargo dependency/license inventory. Its notices and dependency provenance are maintained in the repository; a separately assembled corresponding-source archive is not a GitHub source-release deliverable or gate. See the [Rust worker notices](../../../rbl-ide/wx-ui/RUST_DEPENDENCY_NOTICES.md). The Cargo workspace builds only `rbl-studio-worker`; there is no separate GUI binary or optional GUI dependency graph.
 
 ## Select a backend
 
@@ -98,7 +98,7 @@ The runner compares exit codes and, for deterministic cases, stdout/stderr byte-
 | WSL or path conversion fails | Is the selected distribution available? Does `wslpath` work? Is the project drive mounted? |
 | The wrong backend is selected | Check `RBL_TOOLCHAIN` and the saved `wsl_mode` setting. |
 | Compiler/runtime object is missing | Run `python rbl.py doctor`; if needed, run `python rbl.py bootstrap`. |
-| IDE startup fails | Check that the wx GUI executable and adjacent `rbl-studio-worker.exe` are present. Rebuild the native frontend with `tools\build_wx_ide.ps1`; backend tasks require Python 3.9+ and the selected GNU toolchain; the worker prefers an app-local interpreter under `runtime/python/` when packaged, then `RBL_PYTHON`, then system Python. The legacy egui GUI is a separate developer-only fallback (`RBL_STUDIO_ALLOW_LEGACY=1`). |
+| IDE startup fails | Check that the wx GUI executable and adjacent `rbl-studio-worker.exe` are present. Rebuild the native frontend with `tools\build_wx_ide.ps1`; backend tasks require Python 3.9+ and the selected GNU toolchain; the worker prefers an app-local interpreter under `runtime/python/` when packaged, then `RBL_PYTHON`, then system Python. There is no fallback GUI executable; the wx frontend and adjacent worker are the only desktop payload. |
 
 ## Limitations
 

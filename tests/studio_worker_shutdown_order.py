@@ -136,12 +136,22 @@ def main() -> None:
         raise RuntimeError(f"shutdown did not emit bye; events={names[-20:]}; count={len(names)}; stderr={stderr}")
     if names.index("finished") > names.index("bye"):
         raise RuntimeError("bye overtook the task's Finished event")
+    truncation_events = [event for event in events if event.get("event") == "output_truncated"]
+    if truncation_events:
+        if len(truncation_events) != 1:
+            raise RuntimeError(f"expected one output truncation notice, got {len(truncation_events)}")
+        notice = truncation_events[0]
+        if int(notice.get("dropped_frames", 0)) <= 0 or int(notice.get("dropped_bytes", 0)) <= 0:
+            raise RuntimeError(f"truncation notice has no loss totals: {notice}")
+        if names.index("output_truncated") > names.index("finished"):
+            raise RuntimeError("output truncation notice arrived after Finished")
     output_count = sum(event.get("event") == "output" for event in events)
     if output_count == 0:
         raise RuntimeError("stdout burst did not deliver any output before terminal events")
     print(
         f"worker shutdown drains pending output: PASS "
-        f"({output_count} output events, Finished before bye, exit {exit_code})"
+        f"({output_count} output events, truncation notices={len(truncation_events)}, "
+        f"Finished before bye, exit {exit_code})"
     )
 
 

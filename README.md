@@ -1,11 +1,12 @@
-# last verified: v0.8.1 | 2026.11.17 | RELEASE PREPARATION / WINDOWS MIXED-DPI ACCEPTANCE
+<!-- Last verified: RBL 0.8.2 | 2026-12-29 | final release version, ready for publication -->
 
 # RBL — Reiwa Bat Language
+*(the title-name will likely change in future)*
 
 **RBL is a native compiled programming language and development toolchain.** It includes a C bootstrap compiler that generates x86-64 assembly directly, platform runtimes for Linux and Windows, a graphical IDE, a project-oriented command-line interface, regression tests and benchmark tools.
 
 <p align="center">
-  <strong>Documentation target: RBL 0.8.1</strong>
+  <strong>Documentation target: RBL 0.8.2</strong>
   ·
   <a href="docs/README.md">Documentation</a>
   ·
@@ -36,7 +37,7 @@ python3 ../rbl.py run
 
 The relative `../rbl.py` path assumes `hello` is a direct child of the RBL Studio checkout. For a project created elsewhere, use the `RBL_STUDIO_ROOT` instructions in its generated README.
 
-The **`v0.8.0-r2` GitHub Release** (`https://github.com/Reiwa-111/RBL/releases/tag/v0.8.0-r2`) publishes the repository source tree directly and remains the published 0.8.0 release. RBL does not create or require separately assembled ZIP/portable archives, binary release assets, or corresponding-source archives as GitHub release deliverables or publication gates. The older GitHub `v0.8.0` entry remains the 2026-11-10 pre-release placeholder and was not moved. RBL Studio 0.8.1 was published on 2026-11-17 as [`v0.8.1`](https://github.com/Reiwa-111/RBL/releases/tag/v0.8.1). Its implementation and verification record are in the [release manifest](RELEASE_MANIFEST.txt) and [release notes](docs/eng/release-notes.md).
+**RBL 0.8.2 is the final release version in this source tree and is ready for publication with the documented limitations.** The GitHub tag/release publication is a separate final step; the latest published release remains [`v0.8.1`](https://github.com/Reiwa-111/RBL/releases/tag/v0.8.1) until that step is completed. See the [release notes](docs/eng/release-notes.md) and [release manifest](RELEASE_MANIFEST.txt) for scope and verification evidence.
 
 RBL compiles user programs to native executables. **RBL source code is not translated into C**: the compiler parses the language, performs static analysis and selected optimizations, then emits x86-64 assembly. The C compiler is used to build parts of the compiler/runtime toolchain, not to transpile user programs.
 
@@ -44,10 +45,10 @@ RBL compiles user programs to native executables. **RBL source code is not trans
 
 ## Contents
 
-- [Project overview](#project-overview)
-- [Current candidate and scope](#current-candidate-and-scope)
-- [Highlights](#highlights)
 - [Quick start](#quick-start)
+- [Project overview](#project-overview)
+- [Release version and scope](#release-version-and-scope)
+- [Highlights](#highlights)
 - [Detailed project workflow](#detailed-project-workflow)
 - [A small RBL program](#a-small-rbl-program)
 - [Examples](#examples)
@@ -88,20 +89,17 @@ The compiler frontend and code generator are shared between targets where possib
 
 ### Current version
 
-The repository/compiler version is stored in the root [`VERSION`](VERSION) file and is **RBL 0.8.1**. The published `v0.8.0-r2` GitHub Release remains the previous source snapshot. The 0.8.1 release adds the native first-run setup/installer wizard, a verified Ubuntu 24.04 Linux IDE build/install path, and the completed Windows mixed-DPI acceptance. It was published as [`v0.8.1`](https://github.com/Reiwa-111/RBL/releases/tag/v0.8.1) on 2026-11-17. The older GitHub `v0.8.0` entry published on 2026-11-10 remains the pre-release placeholder and was not moved.
+The repository/compiler version is **RBL 0.8.2**, declared by [`VERSION`](VERSION) and the Cargo package manifest. Newly created user projects start with their own package version, `0.1.0`; this is independent of the compiler version.
 
-- `python rbl.py version` reads `0.8.1` from `VERSION`.
-- Rebuilt Linux and Windows `rblc-asm` binaries report `0.8.1`.
-- Newly created user projects start with their own package version, `0.1.0`; this is independent of the compiler version.
-- [`RELEASE_MANIFEST.txt`](RELEASE_MANIFEST.txt) records the published 0.8.0 snapshot and the 0.8.1 release-preparation scope and evidence.
+- [`RELEASE_MANIFEST.txt`](RELEASE_MANIFEST.txt) records the 0.8.2 release scope, verification evidence, disclosed limitations and publication status.
 
-The 0.8.0 language/compiler baseline, retained in RBL 0.8.1, includes bounded f-string format specifications, Runtime-managed dynamic strings, a versioned Runtime ABI, source-position diagnostics, a modular compiler and indexed compiler lookups. The sections below describe that language contract.
+The release version retains the established language/runtime contract and focuses on native IDE workflow completion and additional compiler fast paths. The sections below describe implemented behavior, not planned features.
 
 ---
 
-## Current candidate and scope
+## Release version and scope
 
-RBL 0.8.1 is a single-file language and native compilation toolchain. Its compiler implementation is split across C translation units. The current implementation includes:
+RBL 0.8.2 is a single-file language and native compilation toolchain. Its compiler implementation is split across C translation units. The current implementation includes:
 
 - Signed 64-bit integers, binary64 floating-point values, booleans, strings, `Unit` and `null`.
 - Functions, recursion, typed function parameters and return statements.
@@ -112,7 +110,7 @@ RBL 0.8.1 is a single-file language and native compilation toolchain. Its compil
 - Linux x86-64 ELF64 and Windows x86-64 PE/COFF native executable targets.
 - A project CLI, optional graphical IDE, regression suite and benchmark runners.
 
-RBL 0.8.1 uses **Runtime ABI 1.2.0**, versioned independently from the language/compiler version. Generated executables embed their required ABI descriptor and validate it before entering RBL `main`; see the [Runtime ABI reference](docs/eng/reference/runtime-abi.md).
+RBL 0.8.2 uses **Runtime ABI 1.2.0**, versioned independently from the language/compiler version. Generated executables embed their required ABI descriptor and validate it before entering RBL `main`; see the [Runtime ABI reference](docs/eng/reference/runtime-abi.md).
 
 The exact language contract is documented in the [syntax reference](docs/eng/reference/syntax.md). The [limitations reference](docs/eng/reference/limitations.md) distinguishes implemented behavior from features that are not available yet.
 
@@ -163,7 +161,11 @@ Both targets use `runtime/rbl_containers.c` for the shared container implementat
 
 ### Native IDE and CLI
 
-RBL Studio's primary desktop frontend is the native wxWidgets 3.2 / Scintilla application in `rbl-ide/wx-ui/`, paired with the Rust `rbl-studio-worker`. It provides multi-tab editing, RBL syntax highlighting and folding, project navigation, Find/Replace, Find in Files, quick-open, command palette, clickable diagnostics, Build/Run/Check/ASM/Tests/Benchmarks/Doctor tasks, streamed output and interactive stdin/EOF. Its native first-run setup wizard checks the application root, worker, Python runtime and compiler toolchain, saves initial per-user preferences, and can run the platform's user-scope Install / Repair workflow when a complete installer payload is available. It can be reopened from Settings; a source checkout remains an explicit development path. The GUI opens ordinary text files of supported encodings while compiler actions accept only `.rbl` documents. The native GUI can launch without Python. Some locally built application payloads use app-local CPython 3.14.10; a source checkout uses its development Python and `RBL_PYTHON` remains an explicit override. The Linux wxWidgets GUI + Rust worker build and native install path have been verified on Ubuntu 24.04 in system wxWidgets 3.2.4 mode; the native Linux application still depends on host GTK 3 and the host display stack. This does not claim Flatpak acceptance or compatibility with arbitrary Linux distributions. GitHub source-code releases do not depend on ZIP/portable archives, binary assets, or separately published corresponding-source archives. See the [Linux packaging guide](docs/eng/how-to/linux-packaging.md), the [Russian](docs/ru/how-to/ide.md) and [English](docs/eng/how-to/ide.md) IDE guides, [IDE resource measurements](benchmarks/IDE_RESOURCE_USAGE.md) and the [IDE engineering audit](docs/eng/explanation/ide-engineering-audit.md) ([RU](docs/ru/explanation/ide-engineering-audit.md)).
+RBL Studio is a native wxWidgets/Scintilla IDE with a separate Rust worker; the
+`rbl.py` CLI provides project creation and compiler/toolchain commands. The IDE
+supports multi-tab editing, navigation, diagnostics, Run/Build/Check, interactive
+stdin and integrated tests. See [RBL Studio](#rbl-studio) and the
+[CLI reference](docs/eng/reference/cli.md) for details.
 
 ### Regression-oriented development
 
@@ -186,7 +188,7 @@ The required toolchain depends on the target.
 | Linux desktop IDE (Flatpak) | Flatpak plus the automatically installed GNOME Platform 51 runtime; GTK is supplied inside the sandbox, and wxWidgets/CPython/LLVM are app-local |
 | Windows desktop IDE | wxWidgets/MinGW runtime DLLs and app-local CPython 3.14.10 are included in the build/install payload |
 
-The Windows 0.8.1 desktop IDE and CLI/compiler payload requires **Windows 10 or newer**. Windows 7, Windows 8 and Windows 8.1 are unsupported. This requirement follows the bundled CPython 3.14.10 and current MinGW-w64/UCRT64 toolchain; wxWidgets' standalone compatibility does not establish compatibility of the complete application bundle.
+The Windows 0.8.2 desktop IDE and CLI/compiler payload requires **Windows 10 or newer**. Windows 7, Windows 8 and Windows 8.1 are unsupported. This requirement follows the bundled CPython 3.14.10 and current MinGW-w64/UCRT64 toolchain; wxWidgets' standalone compatibility does not establish compatibility of the complete application bundle.
 
 The Linux wxWidgets GUI + Rust worker build and native shell install path have been verified on Ubuntu 24.04 using system wxWidgets 3.2.4 (`RBL_USE_SYSTEM_WX=1`). GTK 3 and the host display stack remain runtime dependencies in this mode. The Flatpak payload was built and installed locally; sandbox CLI checks passed. Interactive Flatpak GUI startup, display integration, file dialogs/portals and Flathub publication are not claimed as accepted. Neither native Linux verification nor Flatpak checks establish compatibility with arbitrary distributions.
 
@@ -201,7 +203,7 @@ git clone https://github.com/Reiwa-111/RBL.git
 cd RBL
 ```
 
-As of 2026-11-15, `main` and the new annotated tag `v0.8.0-r2` resolve to the full-release commit; the root `VERSION` file is authoritative. The earlier annotated tag `v0.8.0` still resolves to `a0158bde41b14edece58828d82d44dc634cd1abc` and its GitHub release remains the 2026-11-10 **pre-release placeholder** with no attached binary assets. The full 0.8.0 payload is the checkout at `v0.8.0-r2`, which also restores the previously corrupted `examples/utilities/source-WUDMB5.rbl`; the public `v0.8.0` tag still contains the damaged duplicate. Do not move the old tag retroactively and do not treat its example corpus as a verified stable source snapshot.
+The root [`VERSION`](VERSION) file identifies the version in the checked-out tree. Historical tag details are kept in the release records rather than in this setup guide.
 
 ### Check the toolchain
 
@@ -306,36 +308,13 @@ More examples and precise syntax rules are available in the [20-lesson beginner 
 
 ## Examples
 
-The [`examples/`](examples/README.md) directory contains **53 standalone RBL programs**: a 20-lesson beginner course, compact language and standard-library demonstrations, dedicated f-string formatting and interactive unit-conversion examples, sorting/searching and prime-number algorithms, numerical solvers, descriptive statistics, a card-shuffling experiment, physics simulations, Conway's Game of Life, Mandelbrot/Newton fractals, and procedural image generators.
+The [`examples/`](examples/README.md) directory contains **60 standalone RBL programs**: a 20-lesson beginner course, introductory and compatibility examples, a compiler-lookup demonstration, eight focused examples retained from the 0.8.1 line, and algorithmic, numerical, statistical, simulation, formatting and image-generation workloads. The catalog identifies the older examples separately.
 
 ### Learn RBL through 20 short lessons
 
-The [Beginner Course](examples/beginner/README.md) teaches the language as a sequence of **20 small, practical articles**, each paired with a runnable `.rbl` example. It starts with variables and a first program, then builds up through control flow, functions, collections, structs, strings, files, recursion and the standard library. The guide explains the concepts and syntax; the lesson files let you experiment with them directly.
+The [20-lesson beginner course](examples/beginner/README.md) pairs short explanations with runnable `.rbl` files. It progresses from variables and control flow to functions, collections, strings, files, recursion and standard-library APIs.
 
 - **[Русское руководство](examples/beginner/README_RUS.md)** · [English guide](examples/beginner/README_ENG.md)
-
-| Lesson | Topic | Example |
-|---:|---|---|
-| 01 | Hello world, variables and output | [`01_hello_variables.rbl`](examples/beginner/01_hello_variables.rbl) |
-| 02 | Calculator, input and arithmetic | [`02_calculator.rbl`](examples/beginner/02_calculator.rbl) |
-| 03 | Conditions, comparisons and `switch` | [`03_conditions.rbl`](examples/beginner/03_conditions.rbl) |
-| 04 | Loops, ranges, `break` and `continue` | [`04_loops.rbl`](examples/beginner/04_loops.rbl) |
-| 05 | Functions, parameters and return values | [`05_functions.rbl`](examples/beginner/05_functions.rbl) |
-| 06 | Lists and indexing | [`06_lists.rbl`](examples/beginner/06_lists.rbl) |
-| 07 | Dictionaries and tuples | [`07_dictionaries_tuples.rbl`](examples/beginner/07_dictionaries_tuples.rbl) |
-| 08 | Structs and receiver methods | [`08_structs.rbl`](examples/beginner/08_structs.rbl) |
-| 09 | Strings, f-strings and string functions | [`09_strings.rbl`](examples/beginner/09_strings.rbl) |
-| 10 | Standard library overview | [`10_standard_library.rbl`](examples/beginner/10_standard_library.rbl) |
-| 11 | Nested loops | [`11_nested_loops.rbl`](examples/beginner/11_nested_loops.rbl) |
-| 12 | Condition-controlled loops | [`12_condition_loops.rbl`](examples/beginner/12_condition_loops.rbl) |
-| 13 | Nested lists | [`13_nested_lists.rbl`](examples/beginner/13_nested_lists.rbl) |
-| 14 | File input and output | [`14_file_io.rbl`](examples/beginner/14_file_io.rbl) |
-| 15 | Multiline strings and escape sequences | [`15_multiline_strings_escapes.rbl`](examples/beginner/15_multiline_strings_escapes.rbl) |
-| 16 | `break` and `continue` in nested loops | [`16_nested_break_continue.rbl`](examples/beginner/16_nested_break_continue.rbl) |
-| 17 | Recursion | [`17_recursion.rbl`](examples/beginner/17_recursion.rbl) |
-| 18 | Nested dictionaries | [`18_nested_dictionaries.rbl`](examples/beginner/18_nested_dictionaries.rbl) |
-| 19 | Logging and diagnostics | [`19_logging.rbl`](examples/beginner/19_logging.rbl) |
-| 20 | Math, time and filesystem APIs | [`20_math_time_filesystem.rbl`](examples/beginner/20_math_time_filesystem.rbl) |
 
 Run any lesson from the repository root, for example:
 
@@ -344,9 +323,7 @@ python3 rbl.py check examples/beginner/01_hello_variables.rbl
 python3 rbl.py run examples/beginner/01_hello_variables.rbl
 ```
 
-The [example catalog](examples/README.md) documents the remaining programs, output formats, model assumptions and Linux/Windows run commands.
-
-The numerical programs stream structured **CSV** or plain-text **PGM (P2)** output to standard output. This keeps simulation and pixel generation inside RBL while allowing external tools to visualize or analyze the resulting data. See the [example catalog](examples/README.md) for output schemas, model assumptions and Linux/Windows run commands.
+The [example catalog](examples/README.md) documents the remaining programs, output formats, assumptions and platform-specific run commands. Several numerical and simulation examples emit CSV or plain-text PGM (P2) data to standard output.
 
 ```bash
 python3 rbl.py run examples/simulations/double_pendulum.rbl > double_pendulum.csv
@@ -360,7 +337,7 @@ python3 -m pip install -r requirements-visualize.txt
 python3 tools/visualize_examples.py
 ```
 
-Generated images, animations and plots are saved under `build/visualizations/`; the captured PGM/CSV text streams are retained in its `data/` subdirectory. The default pipeline renders a preview tile for the 4K Mandelbrot example; use `python3 tools/visualize_examples.py tile --full` to render and assemble all 30 tiles into a 3840×2160 PNG. See the [example catalog](examples/README.md) for all programs, output formats, model assumptions and commands.
+Generated images, animations and plots are saved under `build/visualizations/`. The [example catalog](examples/README.md) describes the visualizer's outputs and options.
 
 ---
 
@@ -398,7 +375,7 @@ let count++
 - `let name = expression` updates an existing variable.
 - Duplicate declarations and updates to unknown names are errors.
 
-The language has dynamically typed runtime values. Function parameters can declare types, and argument values are checked when a function is called. This does not mean that RBL 0.8.1 has a complete static type system.
+The language has dynamically typed runtime values. Function parameters can declare types, and argument values are checked when a function is called. This does not mean that RBL 0.8.2 has a complete static type system.
 
 ### Functions
 
@@ -412,7 +389,7 @@ func main() (
 )
 ```
 
-Functions support parameters, return values and recursion. Parameter types are declared after parameter names. Return annotations are parsed, but return types are not enforced as a statically verified contract in v0.8.1.
+Functions support parameters, return values and recursion. Parameter types are declared after parameter names. Return annotations are parsed and used for limited compiler analysis, but the returned value is not checked against the annotation.
 
 ### Control flow
 
@@ -440,7 +417,7 @@ for (i in 0..=5) (
 )
 ```
 
-`break` exits the innermost loop and `continue` advances to its next iteration. RBL also supports condition loops and `switch`.
+`for (item in values)` iterates over a list or tuple. `break` exits the innermost loop and `continue` advances to its next iteration. RBL also supports condition loops and `switch`.
 
 ### Collections
 
@@ -489,7 +466,7 @@ func main() (
 )
 ```
 
-**Struct implementation note:** struct instances currently use dictionary storage. Receiver methods are lowered to ordinary function calls with the receiver as their first argument. There is no separate runtime class identity or full object type system.
+**Struct implementation note:** struct instances use dictionary storage. Field type annotations are parsed for syntax only; receiver annotations are not runtime type checks. Receiver methods are lowered to ordinary function calls with the receiver as their first argument. There is no separate runtime class identity or full object type system.
 
 ### Strings
 
@@ -515,7 +492,7 @@ F-string format specifications support the bounded grammar documented in the [sy
 
 ### Operators and evaluation details
 
-RBL supports arithmetic, comparisons, logical operators, membership (`in`) and identity (`is`). The `%` operator is integer-only; use the global `fmod` function for floating-point remainder.
+RBL supports arithmetic, comparisons, logical operators, membership (`in`) and identity (`is`). The `%` operator is integer-only; use the global `fmod` function for floating-point remainder. For lists and tuples, `in` checks immediate scalar elements and skips nested containers; dictionary membership checks keys.
 
 Some semantic boundaries matter:
 
@@ -531,7 +508,7 @@ The [syntax reference](docs/eng/reference/syntax.md) describes these behaviors a
 
 ## Compiler architecture
 
-RBL 0.8.1 uses a modular C bootstrap compiler:
+RBL 0.8.2 uses a modular C bootstrap compiler:
 
 ```text
 compiler/common.c       # diagnostics, allocation helpers and hashing
@@ -544,7 +521,12 @@ compiler/driver.c       # compiler CLI and pipeline orchestration
 compiler/rblc_internal.h # private compiler data structures and interfaces
 ```
 
-The compiler is built from separate C translation units. Shared data layouts and private cross-module interfaces live in `rblc_internal.h`. The Makefile compiles one object per module and supports parallel/incremental builds; native and WSL bootstrap paths compile the same source list in one compiler invocation. The dependency direction is common → lexer/AST → parser and semantic analysis → code generation → driver; semantic fast-path eligibility is owned by semantic analysis, so the frontend does not depend on the assembly emitter. There is one shared frontend and one code generator for both targets. The normal path is:
+The compiler is built from separate C translation units with shared private
+interfaces in `rblc_internal.h`. Its pipeline is lexing, parsing, semantic
+analysis, code generation, then assembly and linking. The same frontend and
+code generator serve Linux and Windows; semantic analysis determines whether a
+fast path is safe before code generation. See the [architecture explanation](docs/eng/explanation/architecture.md)
+for the module dependency graph.
 
 1. Read and tokenize the RBL source.
 2. Parse tokens into an abstract syntax tree.
@@ -553,24 +535,10 @@ The compiler is built from separate C translation units. Shared data layouts and
 5. Emit target-specific x86-64 assembly.
 6. Assemble and link the program with the matching runtime.
 
-### Current optimizations
-
-The compiler contains conservative optimizations for cases whose properties can be proven:
-
-- Typed scalar fast paths for eligible integer and Boolean operations.
-- Integer-focused loop optimization.
-- Induction-variable analysis and register-held loop locals.
-- Loop-local register allocation.
-- Overflow checks for optimized integer operations.
-- Hash-indexed variable slots, function names and assembly string constants, preserving insertion order and last-definition-wins behavior.
-
-When the compiler cannot safely specialize an expression, it falls back to the general tagged runtime representation.
-
-### What is not in the compiler yet
-
-The current compiler does **not** have a dedicated RBL intermediate representation, explicit CFG/basic-block pipeline, whole-function liveness analysis or global register allocator. These remain later compiler architecture steps, not features of v0.8.1.
-
-See [compiler architecture](docs/eng/explanation/architecture.md) and [optimization details](docs/eng/explanation/optimization.md).
+The compiler applies conservative scalar and loop optimizations when their
+preconditions are proven; otherwise it uses the general tagged runtime path.
+There is no explicit RBL IR/CFG or whole-function register allocator in 0.8.2.
+See [optimization details](docs/eng/explanation/optimization.md).
 
 ---
 
@@ -625,51 +593,19 @@ For setup, supported modes and troubleshooting, see the [Windows toolchain guide
 
 ## Runtime and memory
 
-General dynamic values use a tag/payload representation. In the general runtime path, generated code uses:
+General runtime values use a tagged representation; selected, proven-safe
+integer/Boolean fast paths use unboxed machine values. Lists, dictionaries,
+tuples and dynamic strings are managed by a conservative, non-moving
+mark-and-sweep collector. Stack scanning can retain unreachable allocations
+when stale pointer-shaped values remain in memory. Only the generated RBL
+entry thread's stack and reachable containers are roots; native heap/global
+storage and other threads are not scanned. Runtime state is process-global
+and unsynchronized.
 
-```text
-rax = value tag
-rdx = value payload
-```
-
-Current general value tags:
-
-| Tag | Value |
-|---:|---|
-| `0` | `Unit` |
-| `1` | `Int` |
-| `2` | `Float` |
-| `3` | `String` |
-| `4` | `Bool` |
-| `5` | `List` |
-| `6` | `Dictionary` |
-| `7` | `Tuple` |
-| `8` | `null` |
-
-Some proven-safe scalar paths use unboxed machine values instead of the general representation.
-
-### Runtime components
-
-| Source file | Responsibility |
-|---|---|
-| `runtime/rbl_runtime.s` | Linux platform runtime |
-| `runtime/rbl_runtime_win.c` | Windows platform runtime |
-| `runtime/rbl_containers.c` | Shared list, dictionary, tuple and collector implementation |
-
-The shared runtime uses a conservative, non-moving mark-and-sweep collector for containers and dynamic strings. It scans the generated RBL stack from the frame pointer captured in `main`, then traces values stored in reachable containers. The compiler emits safe points before statements that may allocate or call code with unknown allocation behavior, and before repeated loop-condition evaluation. Proven non-allocating integer/Boolean scalar statements omit redundant checks; Runtime allocators do not collect in the middle of an expression. Static string literals are not heap-managed.
-
-**Memory-management limitation:** conservative stack scanning can retain unreachable allocations when stale pointer-shaped values remain in scanned memory. Collection timing is therefore nondeterministic. Only the scanned current-thread stack and reachable containers are roots; native heap/global storage and other threads are not scanned. The native ABI does not expose a pinning/root-registration API for borrowed string pointers. Runtime state is process-global and unsynchronized; only the thread that entered generated RBL `main` may call Runtime helpers.
-
-### Platform-specific behavior
-
-A shared language API does not mean every system-observable value is identical across operating systems:
-
-- `rbl.time.now_ms()` uses different clock sources on Linux and Windows.
-- `rbl.fs.cwd()` returns a platform-dependent path.
-- Linux and Windows pseudorandom sequences are not expected to match.
-- Deterministic scalar/container behavior is tested for parity where appropriate.
-
-See the [execution model](docs/eng/explanation/execution-model.md) and [standard-library reference](docs/eng/reference/standard-library.md).
+Platform-observable values differ: `rbl.time.now_ms()` uses different clock
+sources, `rbl.fs.cwd()` returns native paths, and pseudorandom sequences are
+not expected to match between Linux and Windows. See the [execution model](docs/eng/explanation/execution-model.md)
+and [Runtime ABI reference](docs/eng/reference/runtime-abi.md).
 
 ---
 
@@ -677,33 +613,20 @@ See the [execution model](docs/eng/explanation/execution-model.md) and [standard
 
 Built-ins and namespace functions are provided by the compiler/runtime. They are available without a source-level `import` statement.
 
-### Global built-ins
+Global built-ins include `print`, `len`, `input`, `read_file`, `write_file`,
+numeric conversions and common math functions. The namespace APIs are:
 
-| Function | Purpose |
-|---|---|
-| `print(value, ...)` | Print values separated by spaces and followed by a newline |
-| `len(value)` | String code-point count or collection length |
-| `input()` / `input(prompt)` | Read a line from standard input |
-| `read_file(path)` / `write_file(path, text)` | Text file input/output |
-| `abs`, `sqrt`, `min`, `max` | Common numeric operations |
-| `int`, `float`, `str` | Supported scalar conversions |
-| `pow`, `floor`, `ceil`, `round` | Power and rounding |
-| `sin`, `cos`, `tan`, `log`, `exp` | Mathematical functions |
-| `random_int`, `random_float`, `random_bool` | Pseudorandom values |
-
-Additional math aliases include `log10`, `log2`, `trunc`, `fmod`, `hypot`, `degrees`, `radians`, `clamp`, `sign`, `is_nan` and `is_inf`.
-
-### Namespaces
-
-| Namespace | Main functionality |
+| Namespace | Functionality |
 |---|---|
 | `rbl.io` | Input, prompts and text file I/O |
-| `rbl.math` | Mathematical functions and constants |
+| `rbl.math` | Math functions and the `pi` / `e` constants |
 | `rbl.string` | String length, ASCII case conversion, trimming and search |
 | `rbl.fs` | File existence, deletion and current working directory |
 | `rbl.time` | Millisecond clock value and sleep |
 | `rbl.random` | Pseudorandom integer, float and Boolean values |
 
+`rbl.math.pi` and `rbl.math.e` are predefined floating-point constants, not
+functions or user-declared globals. For example: `2.0 * rbl.math.pi * radius`.
 Logging helpers are also available:
 
 ```rbl
@@ -714,6 +637,7 @@ error.log("message")
 Important caveats:
 
 - `rbl.string.upper()` and `lower()` perform ASCII case conversion, not full Unicode case mapping.
+- `len()` counts UTF-8 code points when string data is valid UTF-8. `input()` and file-reading functions do not validate the input encoding.
 - The pseudorandom generator is not cryptographically secure.
 - Clock behavior and random sequences differ by platform.
 - Namespace names are compiler/runtime built-ins; they are not user-defined source modules.
@@ -724,50 +648,44 @@ For function details and platform behavior, see the [standard-library reference]
 
 ## RBL Studio
 
-RBL Studio's primary frontend is the native wxWidgets 3.2 / `wxStyledTextCtrl`
-(Scintilla) application in [`rbl-ide/wx-ui/`](rbl-ide/wx-ui/), paired with the
-Rust `rbl-studio-worker`. The wx GUI is C++20; the worker reuses the Rust process
-supervision layer and launches the existing Python `tools/rbltool.py` backend.
-Locally assembled application payloads may include app-local CPython 3.14.10;
-`RBL_PYTHON` can explicitly override it. A source checkout needs Python 3.9+
-for development. A GitHub source release is the tagged repository tree, not a
-separately packaged portable archive.
-No Chromium, Electron or embedded WebView is used. Python is needed for
-compiler/build/test/benchmark actions, not to render the GUI. The previous
-Rust/egui application remains in the source tree for rollback; when the wx
-executable is unavailable, `RBL_STUDIO_ALLOW_LEGACY=1` permits the launcher to
-use a separately built legacy executable from a developer checkout. It is not
-included in the wx installer payload.
+RBL Studio is the optional native IDE: a C++20 wxWidgets 3.2 / Scintilla GUI
+paired with a separate Rust `rbl-studio-worker`. The worker launches the Python
+`tools/rbltool.py` backend; Python handles compiler and toolchain work, not GUI
+rendering. App-local builds use CPython 3.14.10, while a source checkout needs
+Python 3.9+ for development. This is the only desktop frontend; it does not
+embed Chromium, Electron or WebView.
 
-The 0.8.1 Windows checkout contains the wxWidgets GUI and Rust worker plus their wx DLLs under `bin/win-x86_64/studio/`, app-local CPython 3.14.10 under `runtime/python`, and the pinned Windows toolchain under `toolchain/`. `RBLStudio.cmd` (GUI), `RBLStudio.vbs` (hidden launch) and `rbl.cmd` (CLI) run from the checkout root. The `v0.8.0-r2` GitHub Release publishes the previous tagged source tree directly; no separately assembled ZIP, portable archive or binary release asset is part of the release policy. The older GitHub `v0.8.0` entry remains the 2026-11-10 pre-release placeholder.
+The Windows checkout includes the GUI and worker under `bin/win-x86_64/studio/`, app-local CPython under `runtime/python` and the MinGW-w64 user-program toolchain under `toolchain/`. Launch the GUI with `RBLStudio.cmd`; `RBLStudio.vbs` starts it without showing a console, and `rbl.cmd` is the CLI wrapper.
 
-The native first-run setup wizard is implemented: it performs prerequisite checks before starting the worker, records initial per-user setup/preferences and can invoke the existing platform installer asynchronously for Install / Repair when a complete installer payload is available. The wizard is also available later from Settings. The Linux wxWidgets GUI + Rust worker build and native shell install path have been verified on Ubuntu 24.04 with system wxWidgets 3.2.4; host GTK 3 and the host display stack remain required. The Flatpak payload and sandbox CLI path were also checked locally, but the Flatpak GUI/portal path and Flathub publication are not claimed as complete.
-
-**RBL Studio 0.8.1 published release ([`v0.8.1`](https://github.com/Reiwa-111/RBL/releases/tag/v0.8.1), 2026-11-17):** Windows CTest passed 15/15, DPI static tests 12/12, the full `python rbl.py test` suite passed (63/63 direct ASM cases and 63/63 compiler diagnostics), Linux CTest passed 14/14, Flatpak payload tests passed 6/6, and documentation validation passed with 103 Markdown files / 538 relative links. Windows live multi-monitor persistence, floating-pane restoration, saved-layout migration and off-screen recovery passed; the user additionally confirmed that the real mixed-DPI Windows scenario was checked successfully. The two-hour (7,200-second) Windows resource soak is now marked PASS based on the user's confirmation that it completed. Its raw CSV/verdict and exact final GUI/worker hashes have not yet been independently re-audited in this workspace. A pristine-VM run is not recorded.
-
-Historical validation record (2026-11-12): the Windows payload was rebuilt and registered installer acceptance passed. Full Windows and WSL `rbl.py test` suites exited 0. A Flatpak payload was prepared on WSL ext4 and its 5,246 checksum entries verified; GNOME runtime bundle and sandbox acceptance remained pending. This dated record is not a claim of a currently released or verified Linux installation.
+The first-run wizard checks the application root, worker, Python runtime and compiler toolchain, stores per-user preferences and can run Install / Repair when a complete installer payload is present. It is also available later from Settings. The Linux native GUI and shell installer were verified on Ubuntu 24.04 with system wxWidgets 3.2.4; host GTK 3 and the display stack remain required. Flatpak payload and sandbox CLI checks passed on the 0.8.1 baseline, but interactive Flatpak GUI/portal acceptance and Flathub publication are not claimed. Compatibility with arbitrary Linux distributions is not established.
 
 See the [wx frontend guide](docs/eng/how-to/ide.md), [engineering audit](docs/eng/explanation/ide-engineering-audit.md), [third-party inventory](rbl-ide/wx-ui/THIRD_PARTY_NOTICES.md) and [Rust worker license inventory](rbl-ide/wx-ui/RUST_DEPENDENCY_NOTICES.md).
 
 ### Build, install and launch
 
-The 0.8.1 checkout contains the ready-to-run Windows payload: start
+The current 0.8.2 working checkout contains the Windows GUI and worker payload: start
 `RBLStudio.cmd` from the project root (it launches
 `bin\win-x86_64\studio\rbl-studio-wx.exe`). The build and
 installer steps below are optional, for developers and clean rebuilds.
 
 Build from a developer checkout:
 
+Both builds require CMake, a C++20 compiler and the Rust toolchain. Windows
+development builds additionally require MSYS2 UCRT64 and the Rust GNU target.
+See the [Windows toolchain guide](docs/eng/how-to/windows-toolchain.md) for
+maintainer setup. The Linux native build was verified on Ubuntu 24.04 using
+system wxWidgets 3.2.4 and GTK 3 development files:
+
 ```powershell
 .\tools\build_wx_ide.ps1
 ```
 
 ```bash
-./tools/build_wx_ide.sh
+RBL_USE_SYSTEM_WX=1 ./tools/build_wx_ide.sh
 ```
 
-The launchers below select the last successful wx build. They do not silently
-fall back to egui.
+When a staged application payload is absent, developer launchers use the last
+successful wx build recorded by the build script. They do not fall back to egui.
 
 Linux:
 
@@ -815,9 +733,12 @@ isolated `-NoRegister` / `--no-register` test modes and prerequisites.
 | `Ctrl+N` | New file |
 | `Ctrl+O` | Open file |
 | `Ctrl+S` | Save |
-| `F5` | Build and run selected file |
+| `F5` | Run active `.rbl` file |
 | `Ctrl+B` | Build |
-| `Ctrl+Shift+B` | Check source |
+| `F7` | Check source |
+| `Ctrl+P` | Quick Open |
+| `Ctrl+Shift+F` | Find in Files |
+| `Ctrl+Shift+P` | Command Palette |
 | `Ctrl+T` | Run tests |
 | `Ctrl+Shift+T` | Run benchmarks |
 | `Ctrl+W` | Close current tab |
@@ -846,7 +767,7 @@ The main project/toolchain entry point is `rbl.py`. It is a Python script in the
 | `asm [FILE]` | Generate and display assembly |
 | `test` | Run regression, standard-library/input, build-cache isolation, Linux Runtime call-alignment, Runtime ABI, string ownership/OOM, I/O-under-GC and diagnostics tests |
 | `bench` | Run the portable RBL-only benchmark suite |
-| `bench5way [--reps N] [--warmups N]` | Run the five-implementation Linux/WSL comparison (`bench3way` remains a legacy alias) |
+| `bench5way [--reps N] [--warmups N] [--cpu N]` | Run the five-implementation Linux/WSL comparison (`bench3way` remains a legacy alias) |
 | `diff [--a MODE] [--b MODE] [PATH ...]` | Compare two backend modes |
 | `fmt [FILE] [--check]` | Format a file or check formatting |
 | `doc [FILE] [-o FILE]` | Generate a simple function-declaration listing |
@@ -879,38 +800,9 @@ When a source file is omitted, the CLI uses `package.entry` from `rbl.toml`, def
 
 - `check` processes the source, performs analysis and generates assembly, but does not invoke the assembler/linker or produce an executable.
 - `test` runs tests belonging to the RBL checkout. It is not a universal test runner for arbitrary projects.
-- The test command includes direct regression, standard-library/input smoke, same-basename build-cache isolation, Linux Runtime call-alignment instrumentation, Runtime ABI, deterministic string ownership/OOM, repeated I/O under GC pressure and diagnostics checks.
-- `bench` and `bench5way` run different benchmark suites. `bench5way` invokes the five-implementation comparison described in the benchmarking guide. `bench3way` remains a backwards-compatible alias.
-- `doc` produces a simple text-pattern-based function listing. It is not a full API documentation generator.
 - `clean` removes only `build/cache/sources/` under the RBL Studio checkout. It preserves `build/output/` (IDE, worker and bootstrap outputs), the current project's build directory and other build evidence. Use `make clean-cache` for the cache alone and `make clean-build` for build outputs; `make clean` is equivalent to `make clean-build` and never removes the cache.
 
 For full argument details, see the [CLI reference](docs/eng/reference/cli.md).
-
-### Low-level driver and direct compiler
-
-The lower-level Python driver is:
-
-```text
-tools/rbltool.py
-```
-
-It provides diagnostic and scripting operations such as `doctor`, `check`, `build`, `run` and `asm`.
-
-Bundled compiler executables:
-
-```text
-Linux:   bin/linux-x86_64/rblc-asm
-Windows: bin/win-x86_64/rblc-asm.exe
-```
-
-The compiler can emit assembly directly:
-
-```bash
-mkdir -p build
-bin/linux-x86_64/rblc-asm examples/test.rbl -S build/test.s
-```
-
-The higher-level CLI is normally preferred for project work because it manages the build flow and toolchain selection.
 
 ---
 
@@ -941,7 +833,7 @@ build/
 
 A typical generated build contains assembly, object files and a native executable.
 
-**Manifest limitation:** `rbl.toml` is not yet a dependency manifest. RBL 0.8.1 does not resolve packages, download dependencies or compile imported user modules. Its currently supported package fields are `name`, `version` and `entry`.
+**Manifest limitation:** `rbl.toml` is not yet a dependency manifest. RBL 0.8.2 does not resolve packages, download dependencies or compile imported user modules. Its currently supported package fields are `name`, `version` and `entry`.
 
 See the [manifest reference](docs/eng/reference/manifest.md) and [project workflow guide](docs/eng/how-to/project-workflow.md).
 
@@ -982,15 +874,47 @@ In Windows PowerShell:
 python rbl.py test
 ```
 
-The RBL 0.8.1 verification record covers:
+Current RBL 0.8.2 verification snapshot (2026-12-29):
 
-- **63/63 direct RBL regression cases passed** on Windows native and Linux/WSL.
-- Standard-library and input smoke tests passed on both paths.
-- All **53 example `.rbl` files** passed compiler `check` on Windows native and Linux/WSL. The four new 0.8.0 examples (A* grid pathfinding, SIR/RK4 simulation, Monte Carlo pi and least-squares regression) were also run successfully on Windows native; deterministic outputs were compared across WSL/native where applicable.
-- Across `examples/` and compiler-test sources in `tests/`, **123 unique `.rbl` sources** are present: 116 expected successful compilations and 7 expected negative cases. All 116 positives assemble and all 7 negatives are rejected on Windows native and Linux/WSL.
-- The final Gate H differential run passed **85 selected source cases**: 62 successful deterministic programs compare exit code/stdout/stderr; 11 expected runtime-error programs must fail with matching exit code/stdout/stderr; 7 expected-negative compiler fixtures must be rejected with identical diagnostics; 5 random/platform-dependent programs must build and exit successfully on both backends (their output is not compared). All **30 diagnostic differential cases** match.
-- Runtime ABI, instrumented Linux Runtime call alignment, same-basename/backend build-cache isolation, deterministic GC/ownership/OOM probes, repeated `input()`/`read_file()` under GC pressure and the 63-scenario diagnostic suite pass.
-- CLI and rebuilt compiler binaries report `0.8.1`.
+- Windows: 64/64 direct RBL regression cases, 63/63 compiler diagnostics,
+  CTest 16/16, native worker tests 33/33, Clippy clean, wx visual checks 47/47,
+  DPI static checks 12/12, theme smoke 6/6 and close probes 6/6.
+- Corpus: 131 source files (60 examples and 71 compiler-test sources); 124
+  positive sources assembled and 7 expected rejects. The uppercase `.RBL`
+  fixture is plain-text IDE search data and is excluded.
+- WSL Ubuntu 24.04: worker tests 35/35, Clippy clean and lifecycle checks
+  22/22. Live keyboard-only Quick Open passed against the shipped Windows GUI.
+- Documentation validation: 104 Markdown files, 517 relative links, no missing
+  targets or bad fragments, and matching RU/EN heading hierarchies.
+
+The user confirms PASS for the 0.8.2 live DPI acceptance, the 7,200-second
+resource soak and Linux CTest after the December changes; their raw artifacts
+were not independently re-audited here. The live ENOSPC retry test passed
+byte-for-byte; only the pristine-VM check is excluded as infeasible and is not
+marked as passed. The two worker P2 implementation
+findings now have fixes: active snapshot tasks hold a cross-process lifecycle
+lock using a snapshot prefix that legacy workers do not match, and dropped
+output is reported to the GUI through a task-scoped output_truncated event.
+A native Windows Release rebuild replaced both installed IDE executables.
+Windows CTest passed 16/16; the native worker suite passed 33/33, including
+real cross-process LockFileEx contention. Native NDJSON lifecycle,
+backpressure/recovery, shutdown ordering and GUI-worker startup all passed.
+Both RBLStudio.cmd and RBLStudio.vbs were tested with a Unicode filename
+containing spaces; the VBS launcher was corrected to show the IDE window.
+The installed binaries match the staged build hashes, and the original EXEs
+are preserved under build/output/backup-win-native-20261229. GUI automation
+verified the visible output-truncation warning, exact totals, request scoping,
+and normal-task behavior with a synthetic worker; the real worker's loss
+accounting is covered separately by its backpressure stress test. The pristine-VM
+check remains excluded as infeasible and is not marked as passed. Version 0.8.2
+is ready for the defined source-tree release scope with disclosed limitations;
+clean-machine installation acceptance and legal sign-off are not claimed.
+Worker startup now prefers the launcher's valid worker path over a stale saved
+`WorkerPath`, repairs the preference automatically, and keeps GUI/worker builds
+paired. The current launcher pointer targets `bin/win-x86_64/studio`, which
+contains only the 2 runtime executables and 19 required DLLs. A live test through
+`RBLStudio.cmd` confirmed stale-path recovery and worker startup.
+See the [release manifest](RELEASE_MANIFEST.txt) for evidence and dispositions.
 
 The regression cases cover arithmetic, floats, strings, function behavior, evaluation order, loops, ranges, containers, `null`, standard-library behavior and known compiler defects. The runner uses timeouts so a program that unexpectedly loops forever does not hang the complete suite.
 
@@ -1002,7 +926,7 @@ On Windows, with WSL and native MinGW-w64 available:
 python tests\differential.py --a wsl --b native
 ```
 
-The final Gate H differential runner selects 68 files from `tests/cases/`, the standard-library smoke file, 8 examples directly under `examples/` and 8 benchmark programs directly under `benchmarks/`; it is not a recursive run of all 53 examples. The current inventory compares output for 62 successful deterministic programs and 11 expected runtime-error programs (including their non-zero exit code), requires 7 known negative fixtures to be rejected with identical compiler diagnostics, and requires 5 random/platform-dependent programs to build and exit successfully on both backends without comparing their output. Pass a directory to scan it recursively, or pass explicit `.rbl` paths for a focused comparison.
+The differential runner compares deterministic programs and expected compiler/runtime failures across the selected backends. Random or platform-dependent cases are checked for successful build/exit without requiring identical output. It does not recursively execute all examples by default; pass a directory or explicit `.rbl` paths to change its input set.
 
 Run the tracked source corpus checker on the active backend with `python tests/check_corpus.py`; use `RBL_TOOLCHAIN=wsl` on Windows to check Linux/WSL. Run `python tests/check_documentation.py` to validate relative links, heading fragments and RU/EN page structure.
 
@@ -1038,39 +962,20 @@ Or through the CLI:
 python3 rbl.py bench5way --warmups 2 --reps 10
 ```
 
-The comparison covers:
-
-1. RBL.
-2. C compiled with GCC `-O2`.
-3. C++ compiled with G++ `-O2`.
-4. CPython.
-5. Handwritten x86-64 assembly.
-
-It measures three synthetic integer workloads: accumulation, function calls and conditional updates. The C/C++ loop counts are supplied at runtime, and the call function is marked `noinline`, preventing the native compiler from replacing the entire measured workload with a constant result.
-
-### Final RBL 0.8.0 five-way runtime benchmark (7 November 2026)
-
-The post-ABI run used two warmups and ten measured executions, with the benchmark pinned to CPU 11. Values are medians:
-
-| Workload | RBL 0.8.0 | C `-O2` | C++ `-O2` | CPython | Handwritten ASM |
-|---|---:|---:|---:|---:|---:|
-| `sum` | **47.885 ms** | 25.258 ms | 25.183 ms | 6,483.543 ms | 24.465 ms |
-| `calls` | **21.303 ms** | 13.499 ms | 13.306 ms | 852.290 ms | 13.526 ms |
-| `branches` | **103.205 ms** | 53.116 ms | 54.099 ms | 6,772.371 ms | 53.408 ms |
-
-The run took place while a separate RENA training process was active in WSL; CPU affinity was restricted to CPU 11, but the host was not globally isolated. Treat this as a ten-sample controlled measurement under background load, not an idle-machine reference. Full ratios, samples and caveats are in [`benchmarks/RESULTS.md`](benchmarks/RESULTS.md); the raw terminal log is retained in ignored `build/benchmark_five_way_0.8.0_final_2026-11-07.log`.
-
-### Compiler modularity and build performance
-
-The final 0.8.0 source was compared as one amalgamated translation unit and as seven modules. The revalidation measured a geometric-mean modular/one-TU compiler-latency ratio of 1.013× across 11 workloads (range 0.983×–1.146×), with identical generated assembly hashes. The Makefile's object-based parallel build measured 0.80 s with `-j6`, 0.81 s with `-j12`, 1.77 s serially, 0.58 s for a one-module incremental rebuild and 0.029 s for a no-op build. These are host-specific compiler/build measurements, separate from generated-program runtime. See [`benchmarks/PERFORMANCE_AUDIT.md`](benchmarks/PERFORMANCE_AUDIT.md) for methodology and limitations.
-
-The separate [0.7.2-to-0.8.0 compiler-only comparison](benchmarks/RELEASE_PERFORMANCE.md) measures direct compiler latency (without assembler, linker or program execution). It records near-parity/slight noise-level regressions for the smallest cases (0.99× for 100 variables; 0.96× for 100 functions) and improvements up to 2.73× on larger string workloads. These results must not be confused with the five-way generated-program runtime benchmark above.
+The five-way comparison runs RBL, optimized C and C++, CPython and handwritten
+x86-64 assembly over synthetic integer workloads. `--cpu N` optionally pins
+the run to a CPU where the platform supports affinity. Benchmark measurements
+are machine- and workload-specific; consult the [recorded results](benchmarks/RESULTS.md),
+[performance audit](benchmarks/PERFORMANCE_AUDIT.md) and
+[benchmarking guide](docs/eng/how-to/benchmarking.md) for methodology,
+historical results and limitations. Do not compare compiler-build latency
+with generated-program runtime: they are different measurements.
 
 ---
 
 ## Documentation
 
-The documentation is maintained in **English and Russian** and follows [Diátaxis](https://diataxis.fr/). Both editions describe the implemented RBL 0.8.1 language, compiler, runtime and tooling contracts.
+The documentation is maintained in **English and Russian** and follows [Diátaxis](https://diataxis.fr/). Both editions describe the implemented RBL 0.8.2 language, compiler, runtime and tooling contracts; the 0.8.2 release remains unpublished.
 
 Start at [`docs/README.md`](docs/README.md) to choose a language.
 
@@ -1092,7 +997,7 @@ Start at [`docs/README.md`](docs/README.md) to choose a language.
 | Reference | Точный синтаксис и интерфейсы | [Синтаксис](docs/ru/reference/syntax.md), [Стандартная библиотека](docs/ru/reference/standard-library.md), [CLI](docs/ru/reference/cli.md), [Диагностика](docs/ru/reference/diagnostics.md), [Runtime ABI](docs/ru/reference/runtime-abi.md), [Манифест](docs/ru/reference/manifest.md), [Ограничения](docs/ru/reference/limitations.md) |
 | Explanation | Архитектура и проектные решения | [Архитектура](docs/ru/explanation/architecture.md), [Модель выполнения](docs/ru/explanation/execution-model.md), [Оптимизации](docs/ru/explanation/optimization.md), [Производительность](docs/ru/explanation/performance.md), [Результаты benchmark](docs/ru/explanation/performance-results.md), [Принципы дизайна](docs/ru/explanation/design.md), [Дорожная карта](docs/ru/explanation/roadmap.md) |
 
-The 0.8.1 release notes use the **Added**, **Changed** and **Fixed** categories:
+The 0.8.2 development notes and previous 0.8.1 release notes use the **Added**, **Changed** and **Fixed** categories:
 
 - [English release notes](docs/eng/release-notes.md)
 - [Заметки о релизах на русском](docs/ru/release-notes.md)
@@ -1101,158 +1006,37 @@ The 0.8.1 release notes use the **Added**, **Changed** and **Fixed** categories:
 
 ## Development roadmap
 
-The roadmap records the implemented RBL 0.8.1 baseline and the remaining path to 1.0. It separates implemented functionality from planned work and defines exit criteria; it is not a release-date promise.
+RBL 0.8.2 is the current final release version. The next approved compiler
+milestone is **v0.9.1 — IR specification and verifier**; AST lowering, CFG
+construction and backend migration must wait until the IR contract is reviewed
+and frozen. The later v1.0 goal is source modules and deterministic multi-file
+projects. These are engineering milestones, not release-date promises.
 
-| Milestone | Focus | Status in 0.8.1 |
-|---|---|---|
-| `0.8.0` | Compiler modularization/performance, Runtime ABI/diagnostics, string lifetime model and f-string format specifications | Implemented and validated |
-| `0.9` | Explicit RBL IR, CFG/basic blocks, liveness, whole-function register allocation and IR optimizations | Planned |
-| `1.0` | Source-module system and deterministic multi-file project builds | Planned; central 1.0 goal |
-
-### RBL 0.8.1 — compiler/runtime baseline and IDE release preparation
-
-RBL 0.8.1 retains the modular compiler, indexed lookup, Runtime ABI, source diagnostics, managed dynamic-string lifetime and f-string formatting. See the [full performance audit](benchmarks/PERFORMANCE_AUDIT.md) for module-overhead measurements, build timings and profiled hot paths:
-
-- Organize the compiler into `common`, `lexer`, `ast`, `parser`, `sema`, `codegen` and `driver` modules with a private shared header.
-- Use hash indexes for variable, function and string-pool lookups while preserving deterministic output and duplicate-function semantics.
-
-F-string format specifications use the grammar and conversion rules in the [syntax reference](docs/eng/reference/syntax.md). The regression and diagnostic suites cover supported formats, parser limits, runtime incompatibilities, repeated formatting under GC pressure and Linux/Windows parity.
-
-### v0.9 — RBL IR and optimization infrastructure
-
-The compiler is planned to gain an explicit intermediate representation and control-flow graph:
-
-- Define IR values, instructions, blocks, terminators and invariants.
-- Lower the existing AST into IR.
-- Introduce CFG verification and source-location metadata.
-- Move x86-64 code generation to the IR backend.
-- Add liveness analysis and whole-function register allocation.
-- Add carefully constrained constant folding, dead-code/dead-store elimination and common-subexpression elimination.
-
-### v1.0 — source modules and multi-file projects
-
-The central user-facing goal of v1.0 is to move beyond the current one-source-file-per-program model. The design is expected to cover:
-
-- Source-level imports, including module and path-based forms.
-- Deterministic module resolution and module identity.
-- Public/private visibility and symbol conflict rules.
-- Dependency graph construction and cycle diagnostics.
-- Inter-module calls and source-location-aware errors.
-- A project model with an entry module and build graph.
-- Correct cache invalidation when a source dependency changes.
-- Linux/Windows behavior parity and regression/integration coverage.
-
-The source-module system is separate from loading native plugins into the IDE or compiler process. Package registries, external dependency resolution, native plugin hosting, async/await, closures, exception handling, a source debugger, additional architectures and self-hosting are not promised as part of v1.0.
-
-Read the full [RBL roadmap](docs/eng/explanation/roadmap.md) or [дорожную карту на русском](docs/ru/explanation/roadmap.md) for phases, dependencies, completion criteria and explicitly deferred work.
+See the [full roadmap](docs/eng/explanation/roadmap.md) or
+[дорожную карту на русском](docs/ru/explanation/roadmap.md) for sequencing,
+dependencies and completion criteria.
 
 ---
 
 ## Known limitations
 
-The following are important boundaries of the v0.8.1 implementation:
-
-### Language and compiler
-
-- Only x86-64 Linux and Windows targets are implemented.
-- A program is compiled from one source file. Source `import`, user modules and multi-file compilation are not available.
-- There are no global variables or constants.
-- Exceptions (`try`/`catch`/`finally`, `raise`) and `defer` are not implemented.
-- Lambda expressions and closures are not implemented.
-- Default, variadic and named arguments are not implemented; there is no overload resolution.
-- `async`/`await` and a task scheduler are not implemented.
-- There is no complete static type system or generic/container type-expression system.
-- Struct values are dictionaries, not a distinct runtime object type.
-- Tuple destructuring, list slices, negative indexing and dictionary iteration in loops are not implemented.
-- Logical `and` and `or` do not short-circuit.
-- There is no source-level debugger or complete Windows source line mapping.
-- There is no explicit RBL IR/CFG or whole-function register allocator yet.
-
-### Runtime and tooling
-
-- Conservative string collection may retain unreachable allocations while stale pointer-shaped values remain in scanned stack memory; reclamation timing is nondeterministic.
-- `rbl.string.upper/lower` do not implement Unicode case mapping.
-- The random generator is not cryptographically secure; Linux and Windows sequences differ.
-- `rbl.time.now_ms()` and `rbl.fs.cwd()` have platform-dependent behavior.
-- There is no package manager, package registry or external dependency resolver.
-- `rbl doc` is a simple function listing, not a full documentation generator.
-- `rbl.py test` tests the RBL repository; it is not a generic runner for arbitrary user projects.
-
-The [limitations reference](docs/eng/reference/limitations.md) is the normative list for the language version.
+RBL 0.8.2 is a single-source-file language for x86-64 Linux and Windows. It
+does not yet provide source imports/modules, user-declared globals, a complete
+static type system, exceptions, closures, async/await, a general-purpose FFI
+or native plugin ABI. Logical `and` and `or` do not short-circuit. The collector
+is conservative, and its reclamation timing is nondeterministic. The random
+generator is not cryptographically secure. See the [limitations reference](docs/eng/reference/limitations.md)
+for the complete language and runtime contract.
 
 ---
 
 ## Repository structure
 
-The main parts of the checkout are organized as follows:
-
-```text
-RBL/
-├── compiler/
-│   ├── common.c                # diagnostics, allocation and hashing
-│   ├── lexer.c                 # UTF-8 lexer
-│   ├── ast.c                   # AST structures/helpers
-│   ├── parser.c                # recursive-descent parser
-│   ├── sema.c                  # semantic analysis and indexes
-│   ├── codegen.c               # direct x86-64 ASM backend
-│   ├── driver.c                # CLI and compiler pipeline
-│   └── rblc_internal.h         # private module interfaces
-│
-├── runtime/
-│   ├── rbl_runtime.s           # Linux platform runtime
-│   ├── rbl_runtime_win.c       # Windows platform runtime
-│   ├── rbl_containers.c        # Shared container runtime and collector
-│   ├── rbl_abi.c               # Runtime ABI descriptor and compatibility check
-│   └── rbl_abi.h               # Versioned Runtime ABI contract and value layout
-│
-├── bin/
-│   ├── linux-x86_64/           # Linux compiler/runtime objects
-│   └── win-x86_64/             # Windows compiler/runtime objects
-│
-├── toolchain/windows-x86_64/   # Minimal private MinGW-w64/UCRT64 user-build toolchain
-│
-├── tools/
-│   ├── rbltool.py              # Lower-level toolchain driver
-│   └── visualize_examples.py   # Optional scientific-example visualizer
-│
-├── tests/                      # Regression, smoke and differential tests
-├── benchmarks/                 # Benchmark runners and recorded results
-├── examples/                   # Language and scientific/data examples
-│   ├── beginner/                # 20-lesson RBL language course (RU/EN guides)
-│   ├── compiler/                # Compiler lookup behavior demonstration
-│   ├── algorithms/              # Sorting, searching, A* pathfinding and primes
-│   ├── fractals/                # Mandelbrot and Newton renderers
-│   ├── generators/              # Procedural image/data generators
-│   ├── numerical/               # Root finding, regression, Monte Carlo and ODE solvers
-│   ├── strings/                 # F-string formatting example
-│   ├── simulations/             # Game of Life, pendulum, N-body gravity and SIR
-│   ├── statistics/              # ShuffleLab and descriptive statistics
-│   └── utilities/               # Interactive unit converter
-├── docs/
-│   ├── eng/                    # English documentation
-│   └── ru/                     # Russian documentation
-│
-├── rbl.py                      # Main project CLI
-├── rbl                         # Bash wrapper
-├── rbl.cmd                     # Windows wrapper
-├── rbl-ide/
-│   ├── wx-ui/                  # Primary C++20/wxWidgets + Scintilla frontend
-│   ├── worker/                 # Rust NDJSON process supervisor
-│   └── legacy-egui/            # Retained optional legacy UI
-├── installer/                 # Windows and Linux install/uninstall scripts
-├── Cargo.toml                  # Rust worker package (legacy egui is optional)
-├── Cargo.lock                  # Locked worker dependencies
-├── RBLStudio.sh                # Linux IDE launcher
-├── RBLStudio.cmd               # Windows IDE launcher
-├── VERSION                     # Repository/compiler version
-├── requirements-visualize.txt  # Optional Python visualization dependencies
-├── RELEASE_MANIFEST.txt        # RBL 0.8.1 release/verification manifest
-└── README.md
-```
-
-The tree above is an orientation map, not a complete file inventory.
-
----
+The main directories are `compiler/`, `runtime/`, `rbl-ide/`, `toolchain/`,
+`installer/`, `tools/`, `examples/`, `tests/`, `benchmarks/` and `docs/`.
+The root `rbl.py` is the project CLI; `VERSION` identifies the source version,
+and `RELEASE_MANIFEST.txt` records the release evidence, disclosed limitations
+and publication status.
 
 ## License
 

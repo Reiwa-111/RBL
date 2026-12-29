@@ -1,6 +1,7 @@
 #pragma once
 
 #include <wx/colour.h>
+#include <wx/settings.h>
 #include <wx/string.h>
 
 namespace rbl::wxui {
@@ -39,9 +40,14 @@ struct EditorColorScheme {
 };
 
 inline ThemePalette PaletteForTheme(const wxString& requested) {
+    if (requested == "System") {
+        // Resolve through the OS appearance; the returned palette keeps a
+        // concrete name so persisted selections stay unambiguous.
+        return PaletteForTheme(wxSystemSettings::GetAppearance().IsDark() ? "RBL Dark" : "RBL Light");
+    }
     if (requested == "RBL Light" || requested == "Light") {
-        return {"RBL Light", wxColour(242, 244, 247), wxColour(250, 251, 253),
-            wxColour(232, 236, 242), wxColour(255, 255, 255), wxColour(247, 249, 252),
+        return {"RBL Light", wxColour(232, 236, 242), wxColour(240, 243, 248),
+            wxColour(226, 232, 240), wxColour(255, 255, 255), wxColour(247, 249, 252),
             wxColour(35, 41, 50), wxColour(96, 104, 118), wxColour(42, 112, 190),
             wxColour(255, 255, 255), wxColour(210, 216, 225), wxColour(224, 235, 249),
             wxColour(241, 246, 253), wxColour(190, 215, 245), wxColour(25, 38, 55),
@@ -49,7 +55,7 @@ inline ThemePalette PaletteForTheme(const wxString& requested) {
     }
     if (requested == "Nord") {
         return {"Nord", wxColour(40, 44, 56), wxColour(46, 52, 64),
-            wxColour(59, 66, 82), wxColour(46, 52, 64), wxColour(39, 44, 55),
+            wxColour(59, 66, 82), wxColour(38, 43, 54), wxColour(39, 44, 55),
             wxColour(216, 222, 233), wxColour(176, 186, 204), wxColour(136, 192, 208),
             wxColour(24, 32, 42), wxColour(67, 76, 94), wxColour(59, 66, 82),
             wxColour(52, 59, 73), wxColour(76, 92, 119), wxColour(236, 239, 244),
@@ -64,22 +70,27 @@ inline ThemePalette PaletteForTheme(const wxString& requested) {
             wxColour(255, 75, 140), wxColour(230, 219, 116)};
     }
     if (requested == "High Contrast") {
-        return {"High Contrast", wxColour(0, 0, 0), wxColour(8, 8, 8),
-            wxColour(24, 24, 24), wxColour(0, 0, 0), wxColour(0, 0, 0),
-            wxColour(255, 255, 255), wxColour(210, 210, 210), wxColour(255, 220, 0),
-            wxColour(0, 0, 0), wxColour(190, 190, 190), wxColour(45, 45, 45),
-            wxColour(20, 20, 20), wxColour(0, 75, 160), wxColour(255, 255, 255),
-            wxColour(255, 100, 100), wxColour(255, 220, 0)};
+        // Pure black surfaces, white text and separators, one yellow accent.
+        // Panels are separated by the white border/sash instead of gray fills.
+        return {"High Contrast", wxColour(0, 0, 0), wxColour(0, 0, 0),
+            wxColour(0, 0, 0), wxColour(0, 0, 0), wxColour(0, 0, 0),
+            wxColour(255, 255, 255), wxColour(255, 255, 255), wxColour(255, 220, 0),
+            wxColour(0, 0, 0), wxColour(255, 255, 255), wxColour(0, 0, 0),
+            wxColour(0, 0, 0), wxColour(255, 220, 0), wxColour(0, 0, 0),
+            wxColour(255, 220, 0), wxColour(255, 220, 0)};
     }
     return {"RBL Dark", wxColour(28, 30, 36), wxColour(35, 38, 46),
-        wxColour(40, 44, 53), wxColour(30, 33, 39), wxColour(24, 27, 33),
-        wxColour(218, 223, 232), wxColour(156, 166, 182), wxColour(105, 164, 235),
-        wxColour(20, 25, 32), wxColour(55, 61, 72), wxColour(49, 56, 68),
+        wxColour(40, 44, 53), wxColour(24, 27, 33), wxColour(18, 21, 27),
+        wxColour(218, 223, 232), wxColour(156, 166, 182), wxColour(181, 153, 224),
+        wxColour(20, 25, 32), wxColour(46, 50, 59), wxColour(49, 56, 68),
         wxColour(39, 43, 51), wxColour(62, 86, 120), wxColour(245, 245, 245),
         wxColour(244, 128, 128), wxColour(236, 193, 104)};
 }
 
 inline EditorColorScheme ColorSchemeForName(const wxString& requested) {
+    if (requested == "System") {
+        return ColorSchemeForName(wxSystemSettings::GetAppearance().IsDark() ? "RBL Dark" : "RBL Light");
+    }
     if (requested == "RBL Light" || requested == "Light")
         return {"RBL Light", wxColour(125, 55, 155), wxColour(45, 125, 75),
             wxColour(107, 114, 128), wxColour(165, 95, 35), wxColour(35, 105, 175),
@@ -93,9 +104,9 @@ inline EditorColorScheme ColorSchemeForName(const wxString& requested) {
             wxColour(167, 163, 143), wxColour(174, 129, 255), wxColour(102, 217, 239),
             wxColour(255, 91, 153), wxColour(248, 248, 242)};
     if (requested == "High Contrast")
-        return {"High Contrast", wxColour(255, 140, 255), wxColour(130, 255, 130),
-            wxColour(190, 190, 190), wxColour(255, 200, 100), wxColour(100, 200, 255),
-            wxColour(255, 120, 120), wxColour(255, 255, 255)};
+        return {"High Contrast", wxColour(255, 220, 0), wxColour(255, 255, 255),
+            wxColour(255, 255, 255), wxColour(255, 220, 0), wxColour(255, 255, 255),
+            wxColour(255, 220, 0), wxColour(255, 255, 255)};
     return {"RBL Dark", wxColour(198, 120, 221), wxColour(152, 195, 121),
         wxColour(157, 165, 177), wxColour(209, 154, 102), wxColour(97, 175, 239),
         wxColour(224, 108, 117), wxColour(171, 178, 191)};

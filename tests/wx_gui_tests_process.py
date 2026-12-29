@@ -50,6 +50,7 @@ def status_parts(pid, frame):
 
 def main():
     profile = pathlib.Path(tempfile.mkdtemp(prefix="rbl-wx-tests-process-"))
+    (profile / "ui.ini").write_text("[Setup]\nCompleted=1\n", encoding="utf-8")
     env = os.environ.copy()
     env["RBL_STUDIO_CONFIG_DIR"] = str(profile)
     env["RBL_STUDIO_WORKER"] = str(WORKER)

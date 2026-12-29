@@ -53,15 +53,6 @@ if [[ -n "$GUI" ]]; then
   exec "$GUI" "$@"
 fi
 
-if [[ "${RBL_STUDIO_ALLOW_LEGACY:-}" == "1" ]]; then
-  if [[ -x "$APP_ROOT/target/release/rbl-studio" ]]; then
-    exec "$APP_ROOT/target/release/rbl-studio" "$@"
-  fi
-  echo 'Legacy egui executable was not found.' >&2
-  exit 1
-fi
-
 echo 'RBL Studio wxWidgets build was not found.' >&2
 echo "Build it with: '$APP_ROOT/tools/build_wx_ide.sh'" >&2
-echo 'To explicitly run the retired egui frontend, set RBL_STUDIO_ALLOW_LEGACY=1.' >&2
 exit 1

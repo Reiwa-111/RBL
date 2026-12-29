@@ -21,6 +21,23 @@ inline bool IsRegularFile(const std::filesystem::path& path) {
     return !path.empty() && std::filesystem::is_regular_file(path, error) && !error;
 }
 
+inline std::filesystem::path ResolveWorkerExecutable(
+    const std::filesystem::path& configured,
+    const std::filesystem::path& inherited,
+    const std::filesystem::path& gui_executable) {
+    // A launcher-provided path belongs to the GUI binary selected by that
+    // launcher, so it takes precedence over an older but still existing saved
+    // path. Direct GUI launches continue to use the saved path as fallback.
+    if (IsRegularFile(inherited)) return inherited;
+    if (IsRegularFile(configured)) return configured;
+#ifdef _WIN32
+    const auto sibling = gui_executable.parent_path() / "rbl-studio-worker.exe";
+#else
+    const auto sibling = gui_executable.parent_path() / "rbl-studio-worker";
+#endif
+    return IsRegularFile(sibling) ? sibling : std::filesystem::path{};
+}
+
 inline std::vector<SetupDiagnostic> InspectSetup(
     const std::filesystem::path& root,
     const std::filesystem::path& worker,

@@ -1,243 +1,91 @@
-# last verified: v0.8.0 | 2026.11.10 | IDE RESOURCE AUDIT
+# last verified: v0.8.2 | 2026.12.29 | IDE RESOURCE AUDIT
 
 # RBL Studio — memory and CPU budget
 
-## Historical egui frontend measurements — not wx evidence
-
-The measurements and limits in this historical section describe the retired
-Rust/egui frontend (`target/.../rbl-studio.exe`) only. They must not be used as
-resource evidence for the primary wxWidgets frontend. Current wx acceptance is
-recorded in the section below.
-
-## Legacy target and safeguards
-
-The desktop IDE targets a **512 MiB observed working-set ceiling** for normal
-editing workloads. This is an engineering budget, not an operating-system hard
-limit: graphics drivers, platform windowing code and external processes are not
-fully controlled by the application. The measurement scripts fail when a
+The primary desktop IDE is the native C++20/wxWidgets 3.2/Scintilla application
+in `rbl-ide/wx-ui/` with the separate Rust `rbl-studio-worker`. The acceptance
+target is a **512 MiB sampled process-tree ceiling** (Working Set on Windows,
+RSS on Linux) for normal editing workloads including the worker, compiler
+children and 32 open tabs. This is an engineering budget, not an operating-system
+hard quota: graphics drivers, platform windowing code and external processes are
+not fully controlled by the application. The measurement harnesses fail when a
 sampled peak exceeds the configured budget.
 
-The editor and background work are bounded as follows:
+The current editor and background work are bounded as follows:
 
 | Resource | Bound |
 |---|---:|
 | Source/saved file bytes | 16 MiB per document |
-| Decoded text | 16 MiB UTF-8 representation for all supported encodings |
-| Aggregate open-document buffers, page history and Undo/Redo history | 64 MiB |
+| Aggregate open-document text | 64 MiB UTF-8 editor text |
 | Open tabs | 32 |
-| Large-document UI window | 64 KiB of source text at a time |
-| Project tree | 20,000 entries |
-| Project search | Up to 20,000 discovered files, 16 MiB per file, 256 MiB of source bytes and 500 results |
-| One file read by project search | 16 MiB |
-| Output buffer | 1 MiB per panel, three panels |
+| Project tree | 1,500 entries per directory, 50,000 nodes globally |
+| Find in Files | 100,000 entries, 128 MiB total scanned data, 2 MiB per file, 10,000 results, depth 32 |
+| Output buffer | 1 MiB per panel |
 | Background process output queue | 256 bounded messages |
 
-Large documents are edited in independently navigable 64 KiB windows. Search,
-Go to Line and diagnostics can move the visible window to a match, including a
-match that crosses a nominal window boundary. The project-search worker checks
-cancellation between 64 KiB chunks of long lines instead of lowercasing an
-entire multi-megabyte line in one allocation.
+Large RBL files are styled and folded in bounded chunks (2,048 lines per UI
+timer slice; folding is disabled above 50,000 logical lines). Find in Files runs
+on a background thread and checks cancellation while streaming output.
 
-## Windows measurements
-
-Release executable: `target/x86_64-pc-windows-gnu/release/rbl-studio.exe`.
-Measured 2026-11-09 on Windows 11 (build 26200.0), 12 logical processors.
-Each run used a 5-second warm-up and 12 one-second samples (11.3 seconds
-between the first and final sample). CPU is normalized to all logical processors.
-All three runs used executable SHA-256
-`E52FEB7C402C1BC8B1AF8E9661A3773AD819DB34BAC98C4663F709E57F5D8B7A` and
-IDE source-set fingerprint at measurement
-`5965555F12833A95A2AFF8498456F88998DF1034BEF8DC544B74129DA62CF3FD`.
-
-| Workload | Working set average | Working set peak | Private bytes average | CPU total |
-|---|---:|---:|---:|---:|
-| Idle editor | 131.7 MiB | 131.9 MiB | 196.3 MiB | 0.00% observed |
-| 16 MiB single-line `.txt` open | 172.5 MiB | 172.8 MiB | 235.7 MiB | 0.00% observed |
-| 16 MiB single-line `.rbl` open (highlighting disabled above 1 MiB) | 172.9 MiB | 173.2 MiB | 236.2 MiB | 0.00% observed |
-
-The 0.00% CPU readings mean no process CPU time was measurable at the one-second
-sampling resolution during those windows. They are not a promise of zero wakeups
-or zero CPU use during editing, search, compilation or rendering.
-
-An earlier pre-optimization build measured 208.2 MiB average working set,
-215.8 MiB peak, 250.4 MiB private bytes and 8.38% of total machine CPU capacity
-while idle. The final build uses event-driven repainting while idle, caches the
-project file list, virtualizes the tree and avoids relaying out the full source
-of large documents.
-
-## Linux / WSLg measurements
-
-Release executable: `target/release/rbl-studio`. Measured 2026-11-09 in Ubuntu
-24.04 / WSL2 (kernel `6.6.87.2-microsoft-standard-WSL2`, glibc 2.39), with 12
-logical processors. Each run used a 5-second warm-up and 12 one-second samples
-(11.0 seconds between the first and final sample). All runs used executable
-SHA-256 `0de977061d0defac473f610c4080032a9bdd63633ca3dbb0413d55f9fd7e3688` and
-IDE source-set fingerprint at measurement
-`9193dbc56ca33fa65d9c808dcc8e158b824edfb721ecdf525ab92383fd7d00ab`.
-
-WSLg emitted Mesa EGL/Zink device warnings during startup; the GUI process
-nevertheless remained alive and all resource samples completed successfully.
-
-| Workload | RSS average / peak | VmData average* | CPU total |
-|---|---:|---:|---:|
-| Idle editor | 131.3 MiB / 131.3 MiB | 274.5 MiB | 0.00% observed |
-| 16 MiB single-line `.txt` open | 176.8 MiB / 176.8 MiB | 322.4 MiB | 0.00% observed |
-| 16 MiB single-line `.rbl` open (highlighting disabled above 1 MiB) | 174.6 MiB / 174.6 MiB | 321.5 MiB | 0.00% observed |
-
-*Linux `VmData` is an approximate data-segment measure, not the same metric as
-Windows private bytes. RSS is the more useful cross-platform working-set
-comparison. CPU readings have the same one-second sampling limitation.
-
-## Extended workload coverage (2026-11-09)
-
-The measurement harness has since been extended with named GUI workloads for
-32 tabs, repeated edit/undo/redo across large documents, Find/Replace All,
-compiler tasks and the project test suite. It records IDE and descendant-process
-memory/CPU separately where the platform exposes those counters, and checks
-that automation changed the expected files or spawned a child process.
-
-The 32-tab scenario has now been measured on Windows using the current release
-executable SHA-256 `12A06C6901AFCC33A2865309675A6CA0F18776CEC505F55EC0724B5B2E385676`
-and IDE source fingerprint `01FD331064C32C0D19D1B644CDECBE45953C56AB7E145318B0A4873FEDA7FC9A`.
-It opened 32 text documents of 1 MiB each (32 MiB source total), sampled for
-15.2 seconds (33 samples), and stayed below the 512 MiB budget:
-
-| Metric | Result |
-|---|---:|
-| IDE working set average / peak | 193.3 / 194.7 MiB |
-| IDE private bytes average | 251.4 MiB |
-| IDE + descendants working set peak | 194.7 MiB |
-| IDE + descendants private bytes peak | 254.6 MiB |
-| Process count | 1 |
-
-The sample interval averaged 462.6 ms despite the requested 250 ms because
-Windows process-tree sampling itself is relatively expensive. Treat this as a
-steady-state memory observation, not a precise latency/CPU benchmark.
-
-The edit/undo/redo and Find/Replace automation still fail to prove that their
-keyboard actions changed the fixtures. The automation now verifies that the IDE
-is the actual foreground window before sending input and preserves fixture/log
-files on failure for diagnosis. Do not interpret a successful IDE launch or an
-unchanged fixture as a workload pass. Linux/X11 automation and the revised
-process-tree sampler also require a fresh end-to-end run before their output can
-be used as a release measurement.
-
-| Required workload | Accepted current result | Status |
-|---|---|---|
-| Empty/idle launch | Windows and WSL idle samples above | Measured |
-| Ordinary document | No separately identified ordinary-size fixture in the retained measurement record | Not measured |
-| 16 MiB text document | Windows and WSL samples above | Measured |
-| 32 simultaneously open tabs | 32 × 1 MiB, 194.7 MiB process-tree peak | Measured |
-| Sustained editing of several large documents | GUI automation did not verify edits | Blocked / not measured |
-| Mass Find/Replace and Undo/Redo | GUI automation did not verify replacement and history operations | Blocked / not measured |
-| Active compiler and descendant processes | No accepted process-tree sample | Not measured |
-| Peak and steady-state IDE + descendants | No accepted combined workload sample | Not measured |
-| CPU under editing/search/compiler load | No accepted active-workload sample | Not measured |
-
-Consequently, the 512 MiB objective is **not yet demonstrated for the complete
-application under the required heavy workloads**. Existing idle and 16 MiB
-single-document observations remain valid only for those exact scenarios.
-
-## wxWidgets frontend — current resource acceptance (2026-11-10)
-
-The primary frontend is the C++20/wxWidgets 3.2/Scintilla application in
-`rbl-ide/wx-ui/`, with a separate Rust worker. Its document limits are 32 tabs,
-16 MiB per document and 64 MiB aggregate UTF-8 editor text. The project tree is
-bounded to 1,500 entries per directory and 50,000 nodes globally. Find in Files
-is bounded to 100,000 entries, 128 MiB total scanned data, 2 MiB per file,
-10,000 results and recursion depth 32. These are application-level bounds, not
-a substitute for measuring the complete GUI + worker + child-process tree.
+## Current wx resource acceptance
 
 The wx resource harness is `benchmarks/wx_resource_acceptance.py`. It creates
 31 text documents of exactly 2 MiB each (62 MiB) plus one small RBL task
 document, opens all 32 in the real GUI, verifies each Scintilla document length
 against the original or EOL-normalized fixture size and checks the aggregate
-64 MiB bound, performs Scintilla append/undo/redo operations,
-dispatches Check, Build, Run and Tests, samples the full process tree once per
-second, then closes the documents and records a post-close footprint. It records
-GUI and process-tree Working Set/private bytes, process count, handles, GDI/USER
+64 MiB bound, performs Scintilla append/undo/redo operations, dispatches Check,
+Build, Run and Tests, samples the full process tree once per second, then closes
+the documents and records a post-close footprint. It records GUI and
+process-tree Working Set/private bytes, process count, handles, GDI/USER
 objects, task state and UI responsiveness. The current acceptance limits are
 512 MiB sampled process-tree Working Set, 512 MiB sampled process-tree private
 bytes and 500 ms maximum UI ping. The ping timeout is deliberately longer than
-the acceptance threshold, so a timed-out window message cannot be recorded as
-a deceptively healthy sub-threshold sample.
+the acceptance threshold, so a timed-out window message cannot be recorded as a
+deceptively healthy sub-threshold sample.
 
 The harness was strengthened on 2026-11-10 to verify that all 32 Scintilla
 document controls actually opened, that append/undo/redo changed and restored
 the expected document lengths, and that Close All Tabs leaves exactly one empty
-new document. It also requires Check, Build, Run and Tests all
-completed successfully. A still-running task, a non-zero task exit or missing
-task coverage now fails acceptance. The preliminary 7,200-second run completed
-under the earlier harness and is not current-RC evidence. A later 7,200-second
-attempt failed early after task #45 without a CSV. A subsequent 480-second run
-with the strengthened harness exited 1 after the initial Run Tests dispatch and
-produced no CSV/verdict. No current-RC long-duration soak PASS is available;
+new document. It also requires Check, Build, Run and Tests all completed
+successfully. A still-running task, a non-zero task exit or missing task
+coverage now fails acceptance.
 
-Do not use the legacy `measure_ide_resources.ps1` / `.sh` scripts below as wx
-acceptance evidence: they launch the old egui executable. Do not transfer the
-old egui memory measurements above to wx.
+For 0.8.2, 60/120/300-second resource smoke runs passed with 32 documents and
+all four task types, and the user confirms that the two-hour (7,200-second)
+Windows resource soak completed successfully. That long run is marked PASS by
+user confirmation; raw CSV/verdict and final GUI/worker hashes have not yet been
+independently re-audited in this workspace. A pristine-VM run is not recorded.
 
-## Reproducing legacy egui measurements
-
-Windows PowerShell:
+Run the current harness on Windows:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File benchmarks/measure_ide_resources.ps1
-powershell -ExecutionPolicy Bypass -File benchmarks/measure_ide_resources.ps1 `
-  -DocumentPath C:\path\to\large.txt -WarmupSeconds 8 -SampleSeconds 20 `
-  -MemoryLimitMiB 512
+python benchmarks/wx_resource_acceptance.py --duration 300 --interval 1.0
 ```
 
-Linux / WSLg:
-
-```bash
-bash benchmarks/measure_ide_resources.sh
-RBL_STUDIO_SAMPLES=20 RBL_STUDIO_MEMORY_LIMIT_MIB=512 \
-  bash benchmarks/measure_ide_resources.sh /path/to/large.txt
-```
-
-Both scripts launch the release executable, wait for warm-up, sample process
-memory and CPU, print average and peak memory, and stop the process afterward.
-The Windows script can also write a CSV with `-CsvPath`. The extended GUI
-scenarios require an interactive desktop session with permission to focus and
-send input to the IDE; a headless session is not a valid substitute. Linux
-scenarios require X11 automation support and a working X11/WSLg display.
-Each legacy run prints the executable SHA-256 and an IDE source-set fingerprint
-computed at measurement time from `rbl-ide/legacy-egui/main.rs`, `rbl-ide/legacy-egui/app.rs`, `rbl-ide/legacy-egui/editor.rs`,
-`rbl-ide/worker/process.rs`, `rbl-ide/worker/settings.rs`, `Cargo.toml` and `Cargo.lock`. The latter is
-not embedded in the executable and therefore does not prove which sources
-produced that binary; retain the executable hash and build record together when
-archiving measurements.
+Use `--duration 7200 --interval 1 --cycle-interval 60 --max-ui-ping-ms 500` for
+the long acceptance run.
 
 ## Interpretation
 
 - Working set / RSS is resident process memory, not the total memory reserved
   by the process or the amount of system RAM in use.
-- Private bytes and VmData are not directly interchangeable.
+- Private bytes and Linux `VmData` are not directly interchangeable.
 - Peaks are sampled, so very short spikes between samples may be missed.
-- The 512 MiB target is supported by explicit document, tab, tree, search,
-  output and editor-layout limits, plus the sampled idle, single-large-file and
-  32-tab memory measurements above. It is not a hard allocator quota enforced
-  by the operating system.
-- A 32-tab GUI session (32 × 1 MiB text documents) has been sampled separately:
-  194.7 MiB IDE working-set peak and 254.6 MiB IDE-plus-descendants private-byte
-  peak, with one process present. This is a memory observation only; the run did
-  not verify sustained editing, Find/Replace/Undo or active compiler workloads.
-- A multi-tab aggregate-budget regression test verifies that text buffers and
-  page-history allocations are counted across tabs.
+- The 512 MiB target is supported by explicit document, tab, tree, search and
+  output limits plus the sampled idle, single-large-file and 32-tab measurements
+  below. It is not a hard allocator quota enforced by the operating system.
 - A running compiler task retains an in-memory source snapshot for unsaved
-  documents. Memory while a task is active, including child-process memory, has
-  not been measured as part of the IDE-process figures above.
-- The expanded multi-workload measurement scripts are experimental until the
-  scenario's own verification checks pass and the resulting CSV/log is retained.
-- Active editing, huge paste operations, large project search and compiler
-  workloads should be benchmarked separately when setting formal latency or
-  CPU targets.
+  documents. Memory while a task is active, including child-process memory, is
+  included in process-tree samples; short task dispatch is not a substitute for
+  a sustained compiler-load measurement.
+- Active editing, huge paste operations, large project search and continuous
+  compiler workloads should be benchmarked separately when setting formal
+  latency or CPU targets.
 
 ## Separate wxWidgets frontend observations — 2026-11-10
 
 These measurements apply to `rbl-ide/wx-ui/` (wxWidgets 3.2 + Scintilla + the
-Rust worker), not to the Rust/egui executable measured above. They were captured
+Rust worker). They were captured
 before the 2026-11-10 EOL and search-close follow-up patches; the retained
 measurement record does not contain the exact executable hash. Do not attribute
 them to the current rebuilt executable without repeating the workload.

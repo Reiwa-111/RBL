@@ -5,6 +5,7 @@ import tempfile
 import shutil
 import time
 import ctypes
+import win32api
 import win32con
 import win32gui
 import win32process
@@ -15,7 +16,71 @@ GUI = pathlib.Path(os.environ.get("RBL_STUDIO_GUI", BUILD_DIR / "rbl-studio-wx.e
 WORKER = pathlib.Path(os.environ.get("RBL_STUDIO_WORKER", BUILD_DIR / "rbl-studio-worker.exe"))
 FIXTURE = BUILD_DIR / "gui-acceptance/gui-stdin-eof.rbl"
 OUTPUT = BUILD_DIR / "gui-acceptance/gui-stdin-eof-output.txt"
-STDIN_ID, SEND_ID, EOF_ID = 6009, 6010, 6011
+ES_READONLY = 0x800
+
+
+def output_control(frame):
+    edits = []
+
+    def collect(hwnd, _):
+        if win32gui.GetClassName(hwnd) == "RICHEDIT50W":
+            rect = win32gui.GetWindowRect(hwnd)
+            edits.append((rect[3] - rect[1], hwnd))
+
+    win32gui.EnumChildWindows(frame, collect, None)
+    return max(edits)[1] if edits else 0
+
+
+def console_readonly(hwnd):
+    style = ctypes.windll.user32.GetWindowLongW(hwnd, -16)
+    return (style & ES_READONLY) != 0
+
+
+def caret_to_end(hwnd):
+    ctypes.windll.user32.SendMessageW(hwnd, 0xB1, 0xFFFFFFFF, 0xFFFFFFFF)
+
+
+def insert_text(hwnd, text):
+    buf = ctypes.create_unicode_buffer(text)
+    user32 = ctypes.windll.user32
+    user32.SendMessageW.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_size_t, ctypes.c_void_p]
+    user32.SendMessageW(hwnd, 0xC2, 1, ctypes.cast(buf, ctypes.c_void_p))
+
+
+def focus_console(frame, hwnd):
+    tid = win32process.GetWindowThreadProcessId(frame)[0]
+    cur = ctypes.windll.kernel32.GetCurrentThreadId()
+    ctypes.windll.user32.AttachThreadInput(cur, tid, True)
+    try:
+        win32api.keybd_event(win32con.VK_MENU, 0, 0, 0)
+        time.sleep(0.03)
+        try:
+            win32gui.SetForegroundWindow(frame)
+        except Exception:
+            pass
+        win32api.keybd_event(win32con.VK_MENU, 0, win32con.KEYEVENTF_KEYUP, 0)
+        win32gui.SetFocus(hwnd)
+        win32api.keybd_event(win32con.VK_CONTROL, 0, 0, 0)
+        win32api.keybd_event(win32con.VK_END, 0, 0, 0)
+        win32api.keybd_event(win32con.VK_END, 0, win32con.KEYEVENTF_KEYUP, 0)
+        win32api.keybd_event(win32con.VK_CONTROL, 0, win32con.KEYEVENTF_KEYUP, 0)
+    finally:
+        ctypes.windll.user32.AttachThreadInput(cur, tid, False)
+
+
+def type_text(text):
+    for ch in text:
+        vk = win32con.VK_OEM_MINUS if ch == "-" else ord(ch.upper())
+        win32api.keybd_event(vk, 0, 0, 0)
+        win32api.keybd_event(vk, 0, win32con.KEYEVENTF_KEYUP, 0)
+        time.sleep(0.02)
+
+
+def press_ctrl_d():
+    win32api.keybd_event(win32con.VK_CONTROL, 0, 0, 0)
+    win32api.keybd_event(ord("D"), 0, 0, 0)
+    win32api.keybd_event(ord("D"), 0, win32con.KEYEVENTF_KEYUP, 0)
+    win32api.keybd_event(win32con.VK_CONTROL, 0, win32con.KEYEVENTF_KEYUP, 0)
 
 
 def status(pid, frame):
@@ -62,6 +127,7 @@ def main():
         encoding="utf-8",
     )
     profile = pathlib.Path(tempfile.mkdtemp(prefix="rbl-wx-stdin-profile-"))
+    (profile / "ui.ini").write_text("[Setup]\nCompleted=1\n", encoding="utf-8")
     env = os.environ.copy()
     env["RBL_STUDIO_CONFIG_DIR"] = str(profile)
     env["RBL_STUDIO_WORKER"] = str(WORKER)
@@ -81,25 +147,30 @@ def main():
         if not frames:
             raise RuntimeError("main frame missing")
         frame = frames[0]
-        controls = {}
-        def collect_control(hwnd, _):
-            controls.setdefault(win32gui.GetDlgCtrlID(hwnd), hwnd)
-        win32gui.EnumChildWindows(
-            frame, collect_control, None
-        )
-        for control_id in (STDIN_ID, SEND_ID, EOF_ID):
-            if control_id not in controls:
-                raise RuntimeError(f"stdin control {control_id} missing")
+        output_hwnd = output_control(frame)
+        if not output_hwnd:
+            raise RuntimeError("console output control missing")
         win32gui.PostMessage(frame, win32con.WM_COMMAND, 6005, 0)
         deadline = time.monotonic() + 15
         while time.monotonic() < deadline:
-            if all(win32gui.IsWindowEnabled(controls[key]) for key in (STDIN_ID, SEND_ID, EOF_ID)):
+            if status(process.pid, frame)[2] == "Running" and not console_readonly(output_hwnd):
                 break
             time.sleep(.05)
         else:
-            raise RuntimeError("stdin controls did not become enabled for Run")
-        win32gui.SendMessage(controls[STDIN_ID], win32con.WM_SETTEXT, 0, "ordered-line")
-        win32gui.SendMessage(controls[EOF_ID], win32con.BM_CLICK, 0, 0)
+            raise RuntimeError("console stdin did not become editable for Run")
+        caret_to_end(output_hwnd)
+        before_len = ctypes.windll.user32.SendMessageW(output_hwnd, 0x000E, 0, 0)
+        insert_text(output_hwnd, "ordered-line")
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            # Cross-process WM_GETTEXT on RichEdit returns nothing; length
+            # growth is the reliable observable for the inserted tail.
+            if ctypes.windll.user32.SendMessageW(output_hwnd, 0x000E, 0, 0) >= before_len + len("ordered-line"):
+                break
+            time.sleep(.05)
+        else:
+            raise RuntimeError("typed stdin line did not appear in console")
+        ctypes.windll.user32.SendMessageW(output_hwnd, 0x0102, 4, 0)  # WM_CHAR Ctrl+D -> EOF
         deadline = time.monotonic() + 20
         final_status = ""
         while time.monotonic() < deadline:
@@ -111,8 +182,11 @@ def main():
             raise RuntimeError(f"child did not finish after EOF: {final_status}")
         if not OUTPUT.is_file() or OUTPUT.read_text(encoding="utf-8") != "ordered-line":
             raise RuntimeError("queued stdin line was not delivered before EOF")
-        if any(win32gui.IsWindowEnabled(controls[key]) for key in (STDIN_ID, SEND_ID, EOF_ID)):
-            raise RuntimeError("stdin controls remained enabled after EOF")
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline and not console_readonly(output_hwnd):
+            time.sleep(.05)
+        if not console_readonly(output_hwnd):
+            raise RuntimeError("console stdin remained editable after EOF")
         print("wx GUI stdin line + immediate EOF ordering: PASS", flush=True)
     finally:
         if process.poll() is None:

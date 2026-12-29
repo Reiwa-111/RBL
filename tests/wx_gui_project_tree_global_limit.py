@@ -25,7 +25,7 @@ def main():
             for child in range(1500):
                 (parent / f"child-{child:04d}").mkdir()
         (profile / "ui.ini").write_text(
-            "[Workspace]\nRoot=" + FIXTURE.as_posix() + "\n", encoding="utf-8"
+            "[Setup]\nCompleted=1\n[Workspace]\nRoot=" + FIXTURE.as_posix() + "\n", encoding="utf-8"
         )
         env = os.environ.copy()
         env["RBL_STUDIO_CONFIG_DIR"] = str(profile)

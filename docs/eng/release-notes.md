@@ -1,6 +1,150 @@
-# RBL 0.8.1 / 0.8.0 — release notes
+# RBL 0.8.2 / 0.8.1 / 0.8.0 — release notes
 
-Last verified: 2026-11-17
+Last verified: 2026-12-29
+
+## RBL 0.8.2 — final release version (publication pending)
+
+RBL Studio 0.8.2 is a major IDE overhaul based on the published 0.8.1 baseline.
+It consolidates the desktop application around one native frontend, completes
+key editor and console workflows, hardens the Rust worker lifecycle and adds
+compiler fast-path optimizations. The version is ready for the defined tagged
+source-tree release scope with disclosed limitations. The GitHub tag and
+publication record are added after the publication step is completed.
+
+### Added
+
+- Find/Replace gains Whole word, Find Regex and In-selection modes; Esc closes
+  the Find pane and returns focus to the editor.
+- System UI theme (follows the OS theme), bringing the total to six themes
+  (RBL Dark, RBL Light, Nord, Monokai, High Contrast and System); reworked
+  High Contrast palette; compact mode; block guides.
+- Console-native stdin: type at the prompt, Enter sends a line, Ctrl+D sends
+  EOF (the separate input strip and Send/EOF buttons are gone). Printed output
+  and IDE messages are protected ranges; typed input is unprotected and
+  accent-coloured. POSIX protected ranges are a no-op.
+- Single smart right-aligned Run/Stop toolbar control; Check, Build, ASM, Tests
+  and Bench moved to the Run menu and keep their shortcuts. The toolbar height
+  is locked, the bottom status pane is a fixed 21 DIP grouped bar (workspace at
+  the left; state, position, encoding and backend at the right), the active tab
+  has an accent underline, and Windows uses native dark scrollbars.
+- Worker discovery is resilient to obsolete saved paths: the launcher-selected
+  worker takes precedence to keep the GUI/worker pair matched; otherwise a valid
+  saved path or the worker beside the GUI is used. A stale preference is
+  repaired and persisted automatically. `RBLStudio.cmd` prefers the last
+  successful build pointer and falls back to the packaged `bin/` runtime.
+- Worker startup sweeps stale `rbl-snapshot-safe-*.rbl` snapshots only when the
+  per-user lifecycle lock is unowned. Legacy `source-*.rbl` snapshots are left
+  untouched because older workers do not participate in that lock protocol.
+- 64th direct regression case `tests/cases/error_set_twice_in_helper.rbl`
+  (duplicate `set` in a helper is rejected with `already declared`).
+- Compiler fast paths: rotated fast loops with
+  `break`/`continue`, multi-statement fast functions, leaf inlining of eligible
+  single-return integer calls (`int_expr_inlinable`), direct conditional jumps,
+  shared noreturn overflow traps, leaf-direct fast-call arguments and a
+  hot-local loop register pass. See `benchmarks/RESULTS.md` (2026-12-12).
+
+### Changed
+
+- RBL Studio has one desktop frontend: the native C++20/wxWidgets 3.2 +
+  Scintilla application with the Rust worker. The previous Rust desktop
+  frontend source tree, its Cargo binary target, optional feature and GUI-only
+  dependencies were removed, and the CMD/VBS/SH launchers no longer accept a
+  fallback override. Cargo builds only `rbl-studio-worker`; license notices and
+  the dependency inventory were updated accordingly.
+- `examples/game_of_life.rbl` was restored to valid UTF-8; the compiler corpus
+  is now 131 sources (60 examples and 71 compiler-test sources), with 124
+  expected positives and 7 expected rejects. The uppercase `.RBL` IDE-search
+  fixture is intentionally excluded because it is plain text, not RBL source.
+- Version headers, documentation, license notices and the release manifest were
+  brought to 0.8.2; the documentation validator reports 104 Markdown files and
+  517 relative links, 0 missing targets and 0 bad fragments, with matching EN/RU
+  heading hierarchies.
+
+### Fixed
+
+- Stale worker frames from a previous task are ignored by `request_id`, so late
+  output, snapshot, stdin or finished events cannot mutate a newer task's state.
+- Reopen Closed Tab keeps its entry when the file cannot be opened, and opening
+  an already-open file activates its tab without re-reading it from disk
+  (identity-checked callers still validate against on-disk metadata).
+- An auto-check that becomes due while a task is running is re-armed instead of
+  dropped, so edits made during a long task are checked afterwards.
+- The Problems list is cleared at the start of every task, including
+  non-compiler tasks.
+- Find in Files no longer reports a partial trailing line after cancellation.
+- The GUI drains worker stderr with the same per-turn budget as stdout, and
+  legacy `settings.json` migration caps the file size it reads.
+- Collapsing and re-expanding a project folder rescans it so external changes
+  appear without reopening the project.
+- Tab-artifact clipping is fixed; closing the window detaches the worker cleanly
+  (`worker_->Detach()`), resolving the close-path crash.
+- Toolbar labels are readable in every theme, and the bottom status pane no
+  longer drifts or clips.
+- Launching from `RBLStudio.cmd` no longer fails when `ui.ini` contains a worker
+  path from an older build directory; the current launcher's worker path is
+  used and the stale setting is repaired automatically.
+
+### Verification and disclosed limitations
+
+- `python rbl.py test`: PASS; 64/64 direct RBL regression cases and 63/63
+  compiler diagnostics. `python tests/check_corpus.py`: 131 sources, 124
+  positive, 124 assembled, 7 expected rejects, 0 failures.
+- Windows CTest 16/16; native Windows worker `cargo test` 33/33, including
+  cross-process LockFileEx; Windows GNU Clippy `-D warnings`; DPI static checks
+  12/12; wx visual consistency 47/47; theme
+  smoke 6/6 (all six themes); close probes 6/6 clean exit (idle, saved file,
+  unsaved discard, diagnostics, active task cancel and deferred Find in Files).
+- Installed Windows `SaveDocument` GUI byte-roundtrip: 30/30, including UTF-8,
+  BOM, UTF-16, line endings, hard-link decisions, read-only retry, Save As,
+  external-change conflicts and dirty-tab/window close. Installed theme/focus
+  smoke passed all six themes and Ctrl+F/Esc; installed worker startup passed
+  1/1. Linux CTest passed 15/15, and the live tmpfs ENOSPC retry test passed
+  byte-for-byte (8,322 bytes) after confirming the first failed save left the
+  original file untouched and successful retry removed all temp artifacts.
+- Additional 2026-12-29 verification: WSL Ubuntu 24.04 worker `cargo test`
+  35/35 and Clippy `-D warnings` passed; `tests/test_wx_worker_lifecycle.py`
+  passed 22/22. Live Windows keyboard-only Quick Open passed
+  (`tests/wx_gui_quick_open_keyboard.py`): Ctrl+P, search/filter, Down/Up,
+  Enter-open and Esc-cancel.
+- Owner disposition: CVE-2026-90801 is closed as a 0.8.2 release blocker by
+  accepting residual risk strictly within the supported compiler-generated COFF
+  workflow. This is not an upstream fix or a claim that arbitrary ELF input is
+  safe; current MSYS2 Binutils inventory and Debian's tracker still list the
+  issue. Live DPI, 7,200-second soak and the earlier post-December Linux CTest
+  were marked PASS by user confirmation; the additional Linux CTest 15/15 and
+  live ENOSPC retry acceptance were independently run in this pass. The
+  pristine-VM run remains excluded as infeasible, not marked PASS.
+  The two worker P2 implementation findings now have code fixes. Active snapshot
+  tasks hold a shared per-user cross-process lifecycle lock; cleanup requires a
+  nonblocking exclusive lock and only sweeps the new rbl-snapshot-safe prefix,
+  which legacy workers do not match.
+  Legacy source-* snapshots are left untouched because older workers do not
+  participate in the lock protocol. The worker reports discarded output through
+  one request-scoped output_truncated event before Finished, and the GUI displays
+  the frame/byte totals. A native Windows Release rebuild replaced the installed
+  GUI and worker. Windows CTest passed 16/16; native worker tests passed 33/33,
+  including real cross-process LockFileEx contention. Native NDJSON lifecycle,
+  backpressure/recovery, shutdown ordering and GUI-worker startup all passed.
+  The installed-GUI `tests/wx_gui_output_truncation.py` acceptance also passed:
+  a synthetic worker sent a stale and then matching truncation event; UI
+  automation confirmed that only the matching event displayed one warning with
+  the exact 7-frame/8,192-byte totals, that the warning status survived Finished,
+  and that a subsequent normal task completed without another warning. This
+  validates the GUI consumer path; real-worker loss accounting and recovery are
+  independently covered by the native backpressure stress test.
+  `tests/wx_gui_worker_startup.py` also passed through the actual `RBLStudio.cmd`
+  with a stale `wx-ui-win-0.8.1` saved path: the matching installed pair started,
+  one worker was detected, and the saved path was repaired and persisted.
+  RBLStudio.cmd and RBLStudio.vbs both passed launch/argument-forwarding and
+  clean-shutdown checks; the VBS launcher was corrected because its old hidden
+  window style hid the IDE itself. Pristine-VM acceptance remains excluded as
+  infeasible and is not marked PASS. Version 0.8.2 is ready for the defined
+  source-tree release scope with disclosed limitations; clean-machine
+  installation acceptance and legal sign-off are not claimed.
+  File watching remains unavailable in the MSYS2 wxWidgets build
+  (`wx/fs_watcher.h` is absent, `wxUSE_FILESYSTEM_WATCHER=0`); collapse-to-rescan
+  is the shipped fallback. The GitHub publication step is tracked in
+  `RELEASE_MANIFEST.txt` and is recorded here after it is completed.
 
 ## RBL 0.8.1 — published release (2026-11-17)
 
@@ -171,10 +315,8 @@ uses the host GTK 3/display stack. The Flatpak path supplies GTK through
   alias and renamed the methodology guide.
 - Promoted the C++20/wxWidgets 3.2 + Scintilla frontend to the primary RBL Studio
   launcher/install target, with a separate Rust `rbl-studio-worker` process. The
-  earlier Rust/`eframe`/egui application remains as a legacy reference/fallback
-  and is not included in the wx installer. The IDE edits supported text
-  documents with arbitrary extensions while compiler integration remains
-  restricted to `.rbl` files.
+  IDE edits supported text documents with arbitrary extensions while compiler
+  integration remains restricted to `.rbl` files.
 - Tightened editor memory accounting, page-history capacity handling and Replace
   All boundary checks; project-tree traversal now has a global scan limit.
 - Split disposable state into `build/cache/` (compiled user programs and

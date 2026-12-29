@@ -3,4 +3,5 @@ func main() (
     for (i in 0..=100000000) (
         let sum = sum + i
     )
+    print(sum)
 )

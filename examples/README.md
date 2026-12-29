@@ -1,10 +1,10 @@
-# last verified: v0.8.1 | 2026.11.17 | EXAMPLES INDEX / RELEASE SCOPE
+# last verified: v0.8.2 | 2026.12.29 | EXAMPLES INDEX / CURRENT SOURCE TREE
 
-# RBL 0.8.1 — example programs
+# RBL 0.8.2 — example programs
 
-This directory contains 61 RBL programs: twenty beginner-course lessons, eight introductory/compatibility examples, one compiler-lookup demonstration, one f-string formatting example, eight focused 0.8.x examples and twenty-three larger utility, algorithmic, numerical, statistical, simulation and image-generation workloads. The simulations and pixel calculations are performed by RBL. Python is required to run the repository CLI (`rbl.py`); the additional visualization dependencies are optional.
+This directory contains **60 RBL programs**: twenty beginner-course lessons, eight introductory/compatibility examples, one compiler-lookup demonstration, eight focused examples retained in `v081/` from the 0.8.1 line, and twenty-three larger utility, algorithmic, numerical, statistical, simulation, formatting and image-generation workloads. The count includes the f-string formatting example in the last group; it is not counted twice. The simulations and pixel calculations are performed by RBL. Python is required to run the repository CLI (`rbl.py`); the additional visualization dependencies are optional.
 
-RBL 0.8.1 provides bounded f-string format specifications, managed dynamic strings, a versioned Runtime ABI and a modular compiler with indexed lookups. The examples are ordinary single-source RBL programs; they do not import compiler modules or access private compiler data structures.
+RBL 0.8.2 retains the bounded f-string format specifications, managed dynamic strings, Runtime ABI 1.2.0 and modular compiler with indexed lookups established in the 0.8.x line. The examples are ordinary single-source RBL programs; they do not import compiler modules or access private compiler data structures. The eight programs under `v081/` are retained examples from the earlier 0.8.1 line, not a separate current language version.
 
 ## 0.8.x focused examples
 
@@ -31,7 +31,7 @@ These compact programs cover the language surface, standard library, input and f
 
 ## Strings and formatting
 
-[`strings/fstring_formatting.rbl`](strings/fstring_formatting.rbl) is a focused RBL 0.8.1 demonstration of the bounded f-string format grammar: alignment, custom and Unicode fill, width, float precision, and integer bases. It also covers the valid fill/alignment pairs `<<`, `>>` and `^^`.
+[`strings/fstring_formatting.rbl`](strings/fstring_formatting.rbl) demonstrates the current bounded f-string format grammar: alignment, custom and Unicode fill, width, float precision, and integer bases. It also covers the valid fill/alignment pairs `<<`, `>>` and `^^`.
 
 ## Small CLI utilities
 
@@ -88,7 +88,7 @@ The PGM examples use the plain-text `P2` variant of Netpbm. It is intentionally 
 
 ## Visualize supported scientific examples
 
-The RBL programs perform the calculations; the optional Python visualization pipeline runs a supported subset of scientific workloads and converts their PGM/CSV output into viewable images, plots and animations. It does not visualize all 53 examples. From the repository root, install the visualization dependencies and run:
+The RBL programs perform the calculations; the optional Python visualization pipeline runs a supported subset of scientific workloads and converts their PGM/CSV output into viewable images, plots and animations. It does not visualize all 60 example programs. From the repository root, install the visualization dependencies and run:
 
 ```bash
 python -m pip install -r requirements-visualize.txt
@@ -289,7 +289,7 @@ Get-ChildItem examples -Recurse -Filter *.rbl | ForEach-Object {
 
 ## Scope and validation
 
-These programs target RBL 0.8.0 and its implemented language/runtime behavior. Programs are compiled one source file at a time; source imports and multi-file compilation are not implemented. The examples are illustrative workloads, not production-grade physical models or performance benchmarks. All 53 example sources pass `check` on Windows native and WSL. The full compiler-validation matrix is documented in the repository README and testing guide.
+These programs target the current RBL 0.8.2 language/runtime contract. Programs are compiled one source file at a time; source imports and multi-file compilation are not implemented. The examples are illustrative workloads, not production-grade physical models or performance benchmarks. In the 2026-12-29 Windows corpus check, all 60 example sources were included in the 131-source corpus (60 examples plus 71 compiler-test sources); all 124 positive sources were assembled and the seven expected-negative fixtures were rejected. This is Windows-native evidence and does not claim that the full post-December matrix was rerun on Linux/WSL. The full compiler-validation matrix is documented in the repository README and testing guide.
 
 The command block above is a curated check/run set spanning algorithms, generators, numerical methods, statistics, physics, formatting and interactive utilities. It supplements the twenty-lesson beginner course but is not exhaustive proof for arbitrary inputs. The algorithm demonstrations include empty, singleton, sorted, reverse-sorted and all-equal arrays, sieve limits 0 and 1, factorization of 0 and 1, and constant-reference regression input. These examples do not claim exhaustive validation for arbitrary inputs.
 

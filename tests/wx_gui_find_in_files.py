@@ -1,4 +1,4 @@
-import os,pathlib,subprocess,time,ctypes,tempfile,shutil
+﻿import os,pathlib,subprocess,time,ctypes,tempfile,shutil
 import win32con,win32gui,win32process,win32api,win32clipboard
 root=pathlib.Path.cwd(); build_dir=pathlib.Path(os.environ.get('RBL_STUDIO_GUI_BUILD_DIR',root/'build/output/wx-ui-win')); exe=pathlib.Path(os.environ.get('RBL_STUDIO_GUI',build_dir/'rbl-studio-wx.exe')); worker=pathlib.Path(os.environ.get('RBL_STUDIO_WORKER',build_dir/'rbl-studio-worker.exe'))
 fixture=pathlib.Path(tempfile.mkdtemp(prefix='wx-find-acceptance-',dir=build_dir))
@@ -23,7 +23,7 @@ external_junction_created=False
 external_file_link=fixture/'external-file-link.txt'
 external_file_link_created=False
 profile=pathlib.Path(tempfile.mkdtemp(prefix='rblstudio-search-profile-'))
-(profile/'ui.ini').write_text('[Workspace]\nRoot='+fixture.as_posix()+'\n',encoding='utf-8')
+(profile/'ui.ini').write_text('[Setup]\nCompleted=1\n[Workspace]\nRoot='+fixture.as_posix()+'\n',encoding='utf-8')
 env=os.environ.copy(); env['RBL_STUDIO_CONFIG_DIR']=str(profile); env['RBL_STUDIO_WORKER']=str(worker); env['RBL_PYTHON']=__import__('sys').executable
 u=ctypes.windll.user32;k=ctypes.windll.kernel32
 k.OpenProcess.argtypes=[ctypes.c_uint,ctypes.c_int,ctypes.c_uint];k.OpenProcess.restype=ctypes.c_void_p
@@ -53,7 +53,7 @@ def list_text(pid,hwnd,row,col):
   if remote_text:k.VirtualFreeEx(hp,remote_text,0,0x8000)
   k.CloseHandle(hp)
 def submit_search(pid,query):
- frame=frame_for(pid);win32gui.PostMessage(frame,win32con.WM_COMMAND,6025,0)
+ frame=frame_for(pid);win32gui.PostMessage(frame,win32con.WM_COMMAND,6027,0)
  dlg=0
  for _ in range(50):
   time.sleep(.1);ds=[]
@@ -81,7 +81,7 @@ def submit_search(pid,query):
 p=subprocess.Popen([str(exe)],cwd=root,env=env)
 try:
  time.sleep(4);frame=frame_for(p.pid)
- lists=[];win32gui.EnumChildWindows(frame,lambda h,_:lists.append(h) if win32gui.GetClassName(h)=='SysListView32' and win32gui.GetDlgCtrlID(h)==6026 else None,None)
+ lists=[];win32gui.EnumChildWindows(frame,lambda h,_:lists.append(h) if win32gui.GetClassName(h)=='SysListView32' and win32gui.GetDlgCtrlID(h)==6028 else None,None)
  if not lists:raise RuntimeError('Search Results list not found')
  results=lists[0]
  for name,(_,query) in tests.items():

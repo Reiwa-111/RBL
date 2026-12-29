@@ -84,10 +84,29 @@ class WxWorkerLifecycleTests(unittest.TestCase):
     def test_bounded_backpressure_discards_only_output_payloads(self) -> None:
         self.assertIn("fn is_output_event(value: &Value) -> bool", self.worker)
         self.assertIn("let mut output_backpressure_degraded = false;", self.worker)
-        self.assertIn("pending_output.retain(|value| !is_output_event(value));", self.worker)
+        self.assertIn("fn record_dropped_output(", self.worker)
+        self.assertIn("fn output_truncated_event(", self.worker)
+        self.assertIn("dropped_output_frames", self.worker)
+        self.assertIn("dropped_output_bytes", self.worker)
         self.assertIn("reset_output_backpressure_if_drained", self.worker)
         self.assertIn('"event": "bye"', self.worker)
         self.assertIn("if !output_broken", self.worker)
+
+    def test_gui_reports_worker_output_truncation(self) -> None:
+        handler_start = self.frame.index("void MainFrame::HandleWorkerEvent")
+        handler = self.frame[handler_start:self.frame.index("void MainFrame::SendStdin", handler_start)]
+        self.assertIn('event == "output_truncated"', handler)
+        self.assertIn('JsonNumberField(line, "dropped_frames")', handler)
+        self.assertIn('JsonNumberField(line, "dropped_bytes")', handler)
+        self.assertIn("output was truncated under UI backpressure", handler)
+        self.assertIn("active_output_truncated_ = true;", handler)
+        self.assertIn('output_was_truncated ? "Output truncated"', handler)
+
+    def test_vbs_launcher_hides_only_the_script_host_not_the_ide(self) -> None:
+        launcher = (ROOT / "RBLStudio.vbs").read_text(encoding="utf-8")
+        self.assertIn("shell.Run args, 1, False", launcher)
+        self.assertNotIn("shell.Run args, 0, False", launcher)
+        self.assertIn("QuoteWindowsArgument(WScript.Arguments(i))", launcher)
 
     def test_gui_worker_poll_has_per_turn_byte_and_frame_budgets(self) -> None:
         poll = self.frame.index("void MainFrame::PollWorker()")
@@ -120,22 +139,98 @@ class WxWorkerLifecycleTests(unittest.TestCase):
         task_start = self.frame.index("void MainFrame::StartTask(")
         task_end = self.frame.index("void MainFrame::PollWorker(", task_start)
         self.assertIn("JsonPayloadFitsFrame(request.ToUTF8().length())", self.frame[task_start:task_end])
-        stdin_start = self.frame.index("void MainFrame::SendStdin()")
+        stdin_start = self.frame.index("void MainFrame::SendStdinLine(")
         stdin_end = self.frame.index("void MainFrame::SendStdinEof()", stdin_start)
         self.assertIn("JsonPayloadFitsFrame(request.ToUTF8().length())", self.frame[stdin_start:stdin_end])
 
     def test_gui_stdin_limit_matches_worker_and_retains_oversized_input(self) -> None:
         self.assertIn("MaxStdinLineBytes = 16U * 1024U", (ROOT / "rbl-ide" / "wx-ui" / "include" / "worker_frame_limits.hpp").read_text(encoding="utf-8"))
-        stdin_start = self.frame.index("void MainFrame::SendStdin()")
+        stdin_start = self.frame.index("void MainFrame::SendStdinLine(")
         stdin_end = self.frame.index("void MainFrame::SendStdinEof()", stdin_start)
         body = self.frame[stdin_start:stdin_end]
         guard = body.index("StdinLineFits(line.ToUTF8().length())")
         request = body.index("const auto request =")
         self.assertLess(guard, request)
-        self.assertIn("input was retained", body[guard:request])
+        self.assertIn("; retype it", body[guard:request])
         self.assertIn("line.len() > 16 * 1024", self.worker)
         self.assertIn("MAX_FRAME_BYTES: u64 = 36 * 1024 * 1024", self.worker)
         self.assertIn("frame_exceeds_limit(frame.len())", self.worker)
+
+    def test_task_events_require_matching_request_id(self) -> None:
+        poll = self.frame.index("void MainFrame::PollWorker()")
+        poll_body = self.frame[poll:self.frame.index("void MainFrame::HandleWorkerEvent", poll)]
+        self.assertIn('JsonNumberField(event_line, "request_id")', poll_body)
+        self.assertLess(
+            poll_body.index('JsonNumberField(event_line, "request_id")'),
+            poll_body.index("output_batch +="),
+        )
+        handler_start = self.frame.index("void MainFrame::HandleWorkerEvent")
+        handler = self.frame[handler_start:self.frame.index("void MainFrame::SendStdin", handler_start)]
+        self.assertIn('event == "stdin_eof_accepted"', handler)
+        self.assertIn("!active_task_event", handler)
+        self.assertLess(handler.index("!active_task_event"), handler.index("active_snapshot_path_ ="))
+        guard = handler[handler.index("!active_task_event") - 400:handler.index("!active_task_event")]
+        for guarded in ('"output"', '"output_truncated"', '"snapshot_created"', '"started"', '"stdin_accepted"', '"stdin_eof_accepted"', '"finished"'):
+            self.assertIn(guarded, guard)
+        after_guard = handler[handler.index("!active_task_event"):]
+        self.assertIn("return;", after_guard[:after_guard.index('event == "output"')])
+
+    def test_reopen_pops_closed_entry_only_after_successful_open(self) -> None:
+        self.assertIn("bool MainFrame::OpenDocumentPath(", self.frame)
+        start = self.frame.index("void MainFrame::OnReopenClosedTab(")
+        body = self.frame[start:self.frame.index("void MainFrame::OnFindInFiles(", start)]
+        self.assertIn("if (OpenDocumentPath(", body)
+        open_call = body.index("if (OpenDocumentPath(")
+        self.assertLess(open_call, body.index("recently_closed_.pop_back()", open_call))
+        self.assertEqual(body.count("recently_closed_.pop_back()"), 2)
+        self.assertIn("kept in the reopen list", body)
+        self.assertLess(open_call, body.index("kept in the reopen list"))
+
+    def test_open_checks_already_open_before_reading_disk(self) -> None:
+        start = self.frame.index("bool MainFrame::OpenDocumentPath(")
+        body = self.frame[start:self.frame.index("bool MainFrame::SaveDocument(", start)]
+        self.assertLess(
+            body.index("for (const auto& [page, document] : documents_)"),
+            body.index("ReadFileNoFollow("),
+        )
+        dedup = body[body.index("for (const auto& [page, document] : documents_)"):body.index("ReadFileNoFollow(")]
+        self.assertIn("QueryFileIdentityNoFollow(path, current_identity", dedup)
+        self.assertIn("QueryFileIdentity(path, current_identity", dedup)
+
+    def test_autocheck_rearms_while_task_running(self) -> None:
+        start = self.frame.index("void MainFrame::OnAutoCheckTimer(")
+        body = self.frame[start:self.frame.index("void MainFrame::UpdateFolding(", start)]
+        self.assertIn("task_running_", body)
+        self.assertLess(body.index("task_running_"), body.index("auto_check_timer_.StartOnce(editor_auto_check_delay_ms_)"))
+        self.assertLess(body.index("auto_check_timer_.StartOnce(editor_auto_check_delay_ms_)"), body.index("auto_check_editor_ = nullptr"))
+
+    def test_problems_cleared_for_non_compiler_tasks_too(self) -> None:
+        start = self.frame.index("void MainFrame::StartTask(")
+        body = self.frame[start:self.frame.index("void MainFrame::PollWorker(", start)]
+        self.assertGreaterEqual(body.count("problems_->DeleteAllItems();"), 3)
+        before_editor_lookup = body[:body.index("auto* editor = CurrentEditor()")]
+        self.assertGreaterEqual(before_editor_lookup.count("problems_->DeleteAllItems();"), 2)
+
+    def test_worker_stderr_drain_has_per_turn_budget(self) -> None:
+        poll = self.frame.index("void MainFrame::PollWorker()")
+        poll_body = self.frame[poll:self.frame.index("void MainFrame::HandleWorkerEvent", poll)]
+        self.assertIn("while (error_stream->CanRead() &&", poll_body)
+        self.assertIn("error_bytes_read < max_worker_poll_bytes", poll_body)
+        self.assertIn("error_bytes_read += count", poll_body)
+
+    def test_legacy_settings_migration_caps_file_size(self) -> None:
+        self.assertIn("!legacy_size_error && legacy_size <= 1024U * 1024U", self.frame)
+        self.assertLess(
+            self.frame.index("legacy_size <= 1024U * 1024U"),
+            self.frame.index("std::istreambuf_iterator<char>(legacy_file)"),
+        )
+
+    def test_status_bar_custom_pane_mirrors_native(self) -> None:
+        self.assertIn("void MainFrame::SetStatusText(const wxString& text, int number)", self.frame)
+        self.assertIn("DrawStatusPanel", self.frame)
+        self.assertIn("status_texts_", self.frame)
+        self.assertIn('Name("status-pane")', self.frame)
+        self.assertIn("status->Hide()", self.frame)
 
     def test_windows_directory_chain_uses_synchronous_relative_opens(self) -> None:
         self.assertIn('#include "windows_path_parts.hpp"', self.frame)

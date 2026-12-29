@@ -1,21 +1,39 @@
 ﻿# RBL Studio — primary wxWidgets frontend
 
-This C++20 + wxWidgets 3.2 + Scintilla application is the primary RBL Studio
-frontend selected by the repository launchers and user-scope installers. The
-previous Rust/egui frontend remains in `rbl-ide/legacy-egui/` as a rollback and
-reference implementation. `RBL_STUDIO_ALLOW_LEGACY=1` permits fallback to a
-separately built legacy executable from a developer checkout; it is not included
-in the wx installer payload.
+This C++20 + wxWidgets 3.2 + Scintilla application is the only RBL Studio
+desktop frontend. The top-level launchers and user-scope installers select it,
+with the separate Rust `rbl-studio-worker` process handling compiler and
+toolchain tasks. The previous Rust frontend has been removed from the source
+tree, Cargo manifests and launchers; there is no fallback executable.
 
-The RBL 0.8.1 tree is prepared for release but has not been published. It
-includes the native first-run setup/installer wizard and the verified Ubuntu
-24.04 Linux GUI/worker build and native shell install path. The historical log
-below records earlier snapshots; old UNRELEASED/RELEASE BLOCKED statements in
-those dated entries do not describe the current 0.8.1 preparation status.
+The current source tree is the final RBL Studio 0.8.2 release version, ready
+for tagged source-tree publication. It builds on the published 0.8.1 baseline
+and completes the 0.8.2 IDE workflow
+pass (WP-A..I) and the December acceptance fixes: stale-frame rejection by
+`request_id`, document reopen and auto-check fixes, per-task Problems clearing,
+Find in Files cancellation and stderr caps, snapshot sweeping, Whole word and
+Esc focus return, Find Regex and In-selection, the System theme (six themes
+total), console-native stdin with Enter/Ctrl+D, protected output ranges, a
+smart right-aligned Run/Stop toolbar, a 21 DIP grouped status pane, native dark
+scrollbars, active-tab underline, compact mode, High Contrast and block-guide
+rendering, tab-artifact clipping, and clean close via `worker_->Detach()`.
+Windows CTest passes 16/16, the direct RBL regression suite 64/64, the native
+Windows worker `cargo test` 33/33, Clippy `-D warnings`, the visual consistency
+suite 47/47, DPI static checks 12/12, theme smoke 6/6 and close probes 6/6 with
+clean exit. The installed Windows GUI passed SaveDocument byte-roundtrip 30/30,
+including Unicode encodings, hard-link and external-change decisions, read-only
+retry and Save As. The Find/Esc focus smoke and worker startup passed. Linux
+CTest passed 15/15 and the live tmpfs ENOSPC retry acceptance passed byte for
+byte (8,322 bytes) after preserving the original on the first failed save. The
+current SaveDocument path copies UTF-8 bytes from the owning Scintilla
+`GetTextRaw()` buffer; it no longer converts a temporary `wxString` returned by
+`GetText()` whose temporary UTF-8 buffer could outlive its owner. The dated log below records earlier snapshots;
+UNRELEASED/RELEASE BLOCKED statements in those historical entries describe
+their own checkpoints.
 
-## Current Windows DPI / multi-monitor acceptance — 2026-11-17
+## Windows DPI / multi-monitor acceptance — 2026-11-17 (0.8.1 baseline)
 
-The current 0.8.1 Windows GUI and worker were launched from an isolated
+The 0.8.1 Windows GUI and worker were launched from an isolated
 configuration. The initial automated/live check used two 1920x1080 displays at
 96 DPI (100%): the main frame moved between displays, the Project pane detached
 to the secondary display, and its floating position survived a restart. A
@@ -24,20 +42,26 @@ floating pane from 624x558 to 780x698 and clamped it to the work area. Deliberat
 off-screen coordinates recovered to `{x=1140,y=332,w=780,h=698}`.
 
 The user subsequently confirmed that the real Windows mixed-DPI scenario was
-tested successfully. Windows mixed-DPI acceptance is therefore **PASS**. Exact
-physical scale pairs and a detailed theme/dialog checklist were not independently
-captured in this work log; no specific percentages are claimed. See
+tested successfully. Windows mixed-DPI acceptance is therefore **PASS** for that
+baseline. Exact physical scale pairs and a detailed theme/dialog checklist were
+not independently captured in this work log; no specific percentages are
+claimed. The 0.8.2 DPI static checks pass 12/12; a fresh live DPI matrix after
+the 0.8.2 theme/toolbar changes has not been run. See
 [`DPI_LIMITATIONS.md`](DPI_LIMITATIONS.md) for implementation details and scope.
 
-## Architecture
+# Architecture
 
 - C++20 + wxWidgets 3.2 for the native desktop shell.
 - `wxAuiManager` for dockable Project and Output/Console panes.
 - `wxAuiNotebook` for editor tabs.
-- A compact action toolbar grouped into file, Run/Stop/Check/Build and tooling
-  actions; five selectable UI themes (RBL Dark, RBL Light, Nord, Monokai and
-  High Contrast); independent editor color schemes; active-tab styling; and a
-  four-part status bar for version, workspace, task state and caret position.
+- A compact action toolbar: file and tooling actions grouped on the left and a
+  single smart right-aligned Run/Stop control; Check, Build, ASM, Tests and
+  Bench moved to the Run menu and keep their shortcuts. The toolbar height is
+  locked to 21 DIP, the status pane is a fixed 21 DIP grouped bar (workspace at
+  the left; state, position, encoding and backend at the right), and the
+  active tab has an accent underline. Six selectable UI themes: RBL Dark,
+  RBL Light, Nord, Monokai, High Contrast and System (follows the OS theme);
+  independent editor color schemes; native dark scrollbars on Windows.
 - Icon-backed Project tree with a distinct RBL file glyph, highlighted `.rbl`
   entries and an expanded workspace root; Console, Problems and Search tabs
   have their own icons and use the same dark tool-window palette.
@@ -45,14 +69,19 @@ captured in this work log; no specific percentages are claimed. See
   glyphs, rather than relying on the Windows shell's yellow-folder/file icons.
 - `wxStyledTextCtrl` (Scintilla) for UTF-8 editing, UTF-8 BOM and UTF-16 LE/BE
   round-tripping, line numbers, indentation, selection, undo/redo, wrapping,
-  basic keyword/builtin autocomplete, brace matching, custom RBL styling and
-  folding.
+  basic keyword/builtin autocomplete, brace matching, custom RBL styling,
+  folding and block guides. Compact mode densifies spacing for smaller
+  displays.
 - Docked Console, Problems and Search views. Compiler diagnostics are parsed
   from source-position output and can navigate to the original source line;
   unsaved-buffer snapshot paths are mapped back to the original document.
 - Bounded asynchronous Find in Files: 100,000 entries, 128 MiB total scanned,
   2 MiB per file, 10,000 results and recursion depth 32; symlinks and generated
-  directories are excluded.
+  directories are excluded. Cancellation does not emit a partial trailing line.
+- Collapsing and re-expanding a project folder rescans it, so external changes
+  appear without reopening the workspace. File watching is not implemented:
+  the MSYS2 wxWidgets build lacks `wx/fs_watcher.h` (`wxUSE_FILESYSTEM_WATCHER=0`),
+  so the collapse-to-rescan fallback is the shipped behavior.
 - Categorized Settings pages cover Appearance, Editor, Behavior and Toolchain,
   with UI theme, independent editor color scheme, compact mode, font size, tab
   width, line numbers, soft wrapping, indentation guides, syntax highlighting,
@@ -87,10 +116,15 @@ captured in this work log; no specific percentages are claimed. See
   skips generated directories and symlink/reparse
   entries; selected paths use the regular validated document-open path.
 - Find (`Ctrl+F`) and Replace (`Ctrl+H`) open a persistent dockable panel with
-  Next/Previous, Replace, Replace All and Match Case. Search wraps around the
-  current document; Replace All is grouped into one undo action.
+  Next/Previous, Replace, Replace All, Match Case, Whole word, Find Regex and
+  In-selection; Esc closes the panel and returns focus to the editor. Search
+  wraps around the current document; Replace All is grouped into one undo
+  action.
 - The main toolbar reflects context: compiler actions require an active RBL
-  document and a ready backend; Stop is enabled only while a task is running.
+  document and a ready backend; Run becomes Stop only while a task is running.
+- The console is the stdin editor: type at the prompt, Enter sends a line and
+  Ctrl+D sends EOF. Printed output and IDE messages are protected ranges;
+  typed input is unprotected and accent-coloured.
 - Command palette, Quick Open, Go to Line, About and RBL Quick Reference expose
   the main IDE actions without requiring the menu hierarchy.
 - Save All, Close Other Tabs, Close All Tabs and a bounded recently-closed-file
@@ -112,13 +146,10 @@ captured in this work log; no specific percentages are claimed. See
   the application root; task working directory and editor snapshots use the
   workspace. This is required for projects opened outside the installation.
 
-The frontend is deliberately a separate CMake project and does not modify the
-compiler or runtime. The Rust/egui application is retained as an optional legacy
-binary behind Cargo feature legacy-egui; build it explicitly with
-`cargo build --release --features legacy-egui --bin rbl-studio`. The default Cargo
-build graph contains only the worker dependencies. The top-level CMD/VBS/SH
-launchers and Windows/Linux installers select wx by default; the legacy executable
-is not included in the wx installer.
+The frontend is a separate CMake project. The Cargo workspace contains only the
+`rbl-studio-worker` binary and its dependencies. The top-level CMD/VBS/SH
+launchers and Windows/Linux installers select this wx GUI and the adjacent
+worker; no other frontend executable is built or shipped.
 
 ### Configuration profile
 
@@ -175,10 +206,13 @@ release acceptance numbers.
 ## Current product limitations and follow-up verification
 
 - File open/save, UTF-8/UTF-16 encoding preservation, external-change warnings,
-  unsaved-change prompts, AUI layout persistence, basic find/replace, Find in
-  Files, diagnostics navigation and editor settings are implemented. File
-  watching, symbol-aware completion/navigation, refactoring and multi-cursor
-  editing are not implemented.
+  unsaved-change prompts, AUI layout persistence, find/replace (Whole word,
+  Regex, In-selection), Find in Files, diagnostics navigation, console-native
+  stdin, six UI themes, compact mode, block guides and editor settings are
+  implemented. File watching is unavailable in the MSYS2 wx build (no
+  `wx/fs_watcher.h`), so folder collapse/re-expand rescans instead.
+  Symbol-aware completion/navigation, refactoring and multi-cursor editing are
+  not implemented.
 - The custom RBL lexer/folding scanner is still an approximation, not the
   compiler's lexer/parser. Differential lexical tests, incremental styling
   profiling and broader editor interaction tests remain open. Folding scans
@@ -188,9 +222,10 @@ release acceptance numbers.
 - Both Windows UCRT64 Release and Linux/WSL CMake builds pass. The Rust worker
   passes platform-specific unit tests, Clippy with `-D warnings`, and the
   interactive two-prompt `unit_converter.rbl` smoke test on Windows and Linux.
-- Latest Windows idle startup sample: GUI 30.5 MiB working set plus worker
-  9.8 MiB working set. This is not the 32-tab / 16 MiB / active-task acceptance
-  test; the 512 MiB ceiling remains unproven for peak workloads.
+- Latest recorded Windows idle startup sample: GUI 30.5 MiB working set plus
+  worker 9.8 MiB working set. This is not the 32-tab / 16 MiB / active-task
+  acceptance test; the 512 MiB ceiling is supported by the measured workloads
+  in `benchmarks/IDE_RESOURCE_USAGE.md` but is not a hard quota.
 
 ## Licensing
 
@@ -236,10 +271,9 @@ Save/Save As and external-change prompts, UTF-16 LE/BE round-trips and
 malformed-input cases, EOL preservation,
 16 MiB and aggregate 64 MiB boundary tests, Find in Files cancellation and
 large-result responsiveness, settings migration/persistence, and peak memory
-with active compiler/tests. The existing egui resource report must not be
-treated as measurements of this wx frontend. Therefore the 512 MiB whole-
-process-tree target was not yet demonstrated at that time, and wx remained a
-candidate rather than the default IDE.
+with active compiler/tests. Therefore the 512 MiB whole-process-tree target was
+not yet demonstrated at that time, and wx remained a candidate rather than the
+default IDE.
 
 The latest visual pass adds the toolbar, project/file icon hierarchy, tool
 window styling, line-number gutter styling and stale-layout recovery for the
@@ -278,9 +312,14 @@ worker now buffers up to 128 bounded output events (1 MiB), flushes control
 events immediately, and flushes a short output burst after 25 ms. The GUI reads
 up to 256 KiB per worker poll and batches adjacent output events before updating
 the native console. The original two-second backpressure deadline and bounded
-queues remain unchanged. The GUI stress run completed with exit code 0 and
-remained responsive; the observed process-set working set was about 78 MB and
-private bytes about 46 MB after completion.
+queues remain. If the worker drops bulk output after that deadline, it counts
+discarded frames and UTF-8 bytes and emits one request-scoped output_truncated
+control event before Finished. The GUI validates the request ID, appends the
+loss totals to the console and preserves an Output truncated status after task
+completion. The native Windows GUI was rebuilt and its GUI-worker startup was
+tested. This paragraph records the state before the final installed-GUI
+acceptance; `tests/wx_gui_output_truncation.py` now verifies the visible warning,
+request scoping, exact loss totals and normal-task behavior on the installed GUI.
 
 Worker protocol verification now covers the complete interactive path:
 initialization, two sequential `stdin_line` requests and acknowledgements,
@@ -290,6 +329,33 @@ stdin requests and input after task completion. `tests/studio_worker_smoke.py`
 passes on Windows and Ubuntu 24.04. The bounded-output integration test passes
 on both platforms and delivered 6,156,119 bytes on Windows and 6,150,119 bytes
 on Linux without losing output or tripping the two-second failsafe.
+
+The slow-consumer regression `tests/studio_worker_backpressure.py` now also
+forces truncation and verifies that delivered bytes plus the output_truncated
+byte total equal the complete expected stream; a subsequent task must recover
+and deliver its full stream. The WSL run delivered 3,137,536 bytes, reported
+58,362,464 discarded bytes out of 61,500,000, then delivered all 61,500,000
+bytes in the recovery task. The native Windows run delivered 2,220,032 bytes,
+reported 59,279,968 discarded bytes out of 61,500,000, then delivered the full
+recovery stream. `tests/studio_worker_shutdown_order.py` verifies Finished
+before bye; the truncation notice is emitted when that scenario actually
+crosses the drop deadline.
+
+`tests/studio_worker_lifecycle.py` adds a single NDJSON subprocess scenario
+covering initialize, start, output, stdin acknowledgement, cancellation,
+Finished, shutdown and bye. It passed on WSL Ubuntu 24.04 with cancellation
+exit code 130 and also passed on native Windows using the installed app-local
+trimmed CPython runtime. The native Windows worker test suite passed 33/33,
+including the real cross-process LockFileEx snapshot ownership regression.
+Native CTest passed 16/16 and the Python GUI lifecycle checks passed 22/22.
+
+The installed GUI and worker were rebuilt with MSYS2 UCRT64 GCC 16.2.0 and
+wxWidgets 3.2.11. All 19 packaged wx/MinGW DLLs match the staged build by
+SHA-256; only the two EXEs needed replacement. Both `RBLStudio.cmd` and
+`RBLStudio.vbs` were exercised with a Unicode source path containing spaces,
+and both shut down the GUI and worker cleanly. The VBS launcher now starts the
+script host hidden while showing the IDE window (window style 1); a static
+regression test protects this behavior.
 
 The application/workspace root split is now exercised end-to-end by
 `tests/studio_worker_root_split.py`: the worker is initialized with an
@@ -310,7 +376,7 @@ After invoking Close All Tabs, the GUI fell to about 37 MB working set /
 private bytes. These are observed samples, not a
 continuous peak-memory trace, but the tested 32-tab workload remained well
 below the 512 MiB target. The separate 20 MiB output test also remained below
-that target. The earlier egui measurements are not used as evidence for wx.
+that target.
 
 A separate exact-boundary document test opened a single 16 MiB file (16,777,216
 bytes) successfully. The GUI measured about 69 MB working set / 44 MB private
@@ -570,9 +636,7 @@ integration test. No commit, tag, push or release has been created.
 ## Release-candidate continuation вЂ” 2026-11-10
 
 The wx frontend is now the primary target of the top-level CMD/VBS/SH launchers
-and the Windows/Linux user-scope installers. The Rust/egui source remains for
-rollback/reference; its separately built executable is not part of the wx
-installer payload. The worker root protocol is split: initialization receives
+and the Windows/Linux user-scope installers. The worker root protocol is split: initialization receives
 the canonical application root, while each task receives its workspace root.
 The worker resolves tool scripts from the installation and uses the workspace
 for task working directory and editor snapshots. `tests/studio_worker_root_split.py`
@@ -617,8 +681,7 @@ until normal exit and CSV/verdict inspection. Source changes made after that
 binary was built require another rebuild and final soak.
 
 RU/EN guides, top-level READMEs, this README, the engineering audit, resource
-report and release manifest now identify wx as the primary frontend and keep
-legacy egui/resource measurements clearly historical. The documentation checker reported 70 Markdown files, 489 relative links, zero missing targets and
+report and release manifest now identify wx as the only frontend. The documentation checker reported 70 Markdown files, 489 relative links, zero missing targets and
 zero bad fragments after the 2026-11-10 documentation reconciliation. The Quick Reference's Save All and Check shortcuts were
 corrected to match the actual menu (`Ctrl+Shift+S` and `F7`).
 
@@ -748,9 +811,8 @@ claimed. The preliminary 7,201-second run used the earlier harness and remains
 preliminary evidence only.
 
 The Rust worker license inventory now follows the active default-feature Cargo
-graph: 24 Windows crates, 26 Linux crates, 28 unique packages. The legacy egui
-binary is opt-in through legacy-egui and its eframe/rfd dependencies are not part
-of the wx worker build. Both build scripts copy the complete corresponding-source
+graph: 24 Windows crates, 26 Linux crates, 28 unique packages. The worker is the
+only Cargo binary. Both build scripts copy the complete corresponding-source
 bundle (worker source, manifests and 28 crate archives) to
 source/Rust-worker-source.tar.zst; installers verify its SHA-256 and retain it
 under the installed application root. Bundle: build/source-material/RBL-0.8.0-Rust-Worker-Source-Materials-20261114-release-recheck-r4.tar.zst

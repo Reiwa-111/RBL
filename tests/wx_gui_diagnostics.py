@@ -6,6 +6,7 @@ exe=pathlib.Path(os.environ.get('RBL_STUDIO_GUI',build_dir/'rbl-studio-wx.exe'))
 worker=pathlib.Path(os.environ.get('RBL_STUDIO_WORKER',build_dir/'rbl-studio-worker.exe'))
 env=os.environ.copy(); env['RBL_STUDIO_WORKER']=str(worker); env['RBL_PYTHON']=__import__('sys').executable
 config=pathlib.Path(tempfile.mkdtemp(prefix='rbl-wx-diagnostics-profile-'))
+(config/'ui.ini').write_text('[Setup]\nCompleted=1\n',encoding='utf-8')
 atexit.register(shutil.rmtree,config,ignore_errors=True)
 env['RBL_STUDIO_CONFIG_DIR']=str(config)
 fixture=pathlib.Path(os.environ.get('RBL_STUDIO_GUI_FIXTURE_DIR',build_dir/'gui-acceptance')); fixture.mkdir(parents=True,exist_ok=True)

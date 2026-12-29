@@ -1,4 +1,4 @@
-# last verified: v0.8.1 | 2026.11.17 | CURRENT DOCUMENTATION REVIEW
+# last verified: v0.8.2 | 2026.12.29 | CURRENT DOCUMENTATION REVIEW
 
 ## Explanation
 
@@ -11,7 +11,7 @@ Explanatory material about RBL's implementation and design trade-offs:
 - [Performance](performance.md) — how measurements work and what they do not prove.
 - [Recorded benchmark results](performance-results.md) — the retained RBL 0.8.0 benchmark baseline, environment and limits of interpretation.
 - [Design principles](design.md) — specification of future capabilities and engineering directions.
-- [RBL Studio engineering audit](ide-engineering-audit.md) — IDE 0.8.1 readiness, measured resources and outstanding exit criteria.
+- [RBL Studio engineering audit](ide-engineering-audit.md) — IDE 0.8.2 readiness, measured resources and outstanding exit criteria.
 
 These pages explain rationale and trade-offs. For exact syntax, consult [Reference](../reference/README.md).
 

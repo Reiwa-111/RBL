@@ -124,6 +124,7 @@
         /* Exponent only when real digits follow, so "10e" stays int 10 + ident e. */
         if (l_peek(l) == 'e' || l_peek(l) == 'E') {
             size_t save = l->pos;
+            size_t save_col = l->col, save_line = l->line;
             l_adv(l);
             if (l_peek(l) == '+' || l_peek(l) == '-') l_adv(l);
             if (isdigit((unsigned char)l_peek(l))) {
@@ -135,7 +136,7 @@
                     break;
                 }
             } else {
-                l->pos = save;
+                l->pos = save; l->col = save_col; l->line = save_line;
             }
         }
         if (l_peek(l) == 'f') { is_float = true; l_adv(l); }
@@ -181,7 +182,7 @@
 }
 
  void str_push(char **buf, size_t *n, size_t *cap, char c) {
-    if (*n + 1 >= *cap) { *cap *= 2; *buf = xrealloc(*buf, *cap); }
+    if (*n + 1 >= *cap) { if (*cap > SIZE_MAX / 2) fatal("string literal too large"); *cap *= 2; *buf = xrealloc(*buf, *cap); }
     (*buf)[(*n)++] = c;
 }
 
@@ -241,7 +242,7 @@
                 case 'x': {
                     int v = 0, digits = 0;
                     while (digits < 2 && hex_val(l_peek(l)) >= 0) { v = v * 16 + hex_val(l_peek(l)); l_adv(l); digits++; }
-                    if (digits == 0) fatal_at(escape_pos, "\\x needs two hexadecimal digits");
+                    if (digits != 2) fatal_at(escape_pos, "\\x needs two hexadecimal digits");
                     if (v == 0) fatal_at(escape_pos, "NUL byte is not allowed in a string literal (RBL strings are NUL-terminated)");
                     str_push(&out, &n, &cap, (char)v);
                     break;
@@ -366,10 +367,14 @@ Token *lex_all_at(const char *src, const char *file, size_t *out_n, SourcePos or
     Lexer l = { .src = src, .len = strlen(src), .pos = 0,
                 .line = origin.line, .col = origin.col,
                 .file = file, .base_offset = origin.pos };
+    /* Skip a UTF-8 BOM: the driver accepts it as valid UTF-8, and otherwise
+       its bytes would lex as an identifier glued to the first token. */
+    if (l.len >= 3 && (unsigned char)l.src[0] == 0xEF && (unsigned char)l.src[1] == 0xBB && (unsigned char)l.src[2] == 0xBF)
+        l.pos = 3;
     size_t cap = 64, n = 0;
     Token *v = xmalloc(cap * sizeof(*v));
     for (;;) {
-        if (n == cap) { cap *= 2; v = xrealloc(v, cap * sizeof(*v)); }
+        if (n == cap) { if (cap > SIZE_MAX / 2 / sizeof(*v)) fatal("too many tokens"); cap *= 2; v = xrealloc(v, cap * sizeof(*v)); }
         v[n] = lex_one(&l);
         if (v[n].kind == TOK_EOF) { n++; break; }
         n++;

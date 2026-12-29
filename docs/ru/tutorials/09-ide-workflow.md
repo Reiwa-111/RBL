@@ -1,6 +1,6 @@
 # Урок 9: рабочий процесс native IDE и диагностика
 
-Основной frontend 0.8.1 написан на C++20 + wxWidgets 3.2 + Scintilla. Rust worker работает отдельно через ограниченный NDJSON protocol. Редактор открывает обычные текстовые файлы с любыми расширениями, но compiler actions намеренно ограничены файлами `.rbl`.
+Основной frontend 0.8.2 написан на C++20 + wxWidgets 3.2 + Scintilla. Rust worker работает отдельно через ограниченный NDJSON protocol. Редактор открывает обычные текстовые файлы с любыми расширениями, но compiler actions намеренно ограничены файлами `.rbl`. Консоль сама является редактором stdin: набирай строку у приглашения, Enter отправляет строку, Ctrl+D — EOF; напечатанный вывод и сообщения IDE — защищённые диапазоны. Find/Replace поддерживает Whole word, Find Regex и In-selection, а тема System следует оформлению ОС.
 
 Полезные сочетания: `Ctrl+O` открыть файл, `Ctrl+Shift+O` открыть папку проекта, `Ctrl+F` поиск, `Ctrl+H` замена, `Ctrl+Shift+F` поиск по файлам, `Ctrl+P` Quick Open, `Ctrl+Shift+P` command palette, `F7` check, `F5` run, `Ctrl+B` build, `Shift+F5` stop.
 

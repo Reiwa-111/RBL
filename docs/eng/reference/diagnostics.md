@@ -1,8 +1,8 @@
-# last verified: v0.8.1 | 2026.11.17 | CURRENT 0.8.1 CONTRACT REVIEW
+# last verified: v0.8.2 | 2026.12.29 | CURRENT 0.8.2 CONTRACT REVIEW
 
 ## RBL compiler diagnostics
 
-RBL 0.8.1 compiler diagnostics preserve source positions from lexing through parsing, semantic validation and assembly generation. A source position contains the original file, byte offset, and one-based line/column coordinates.
+RBL 0.8.2 compiler diagnostics preserve source positions from lexing through parsing, semantic validation and assembly generation. A source position contains the original file, byte offset, and one-based line/column coordinates.
 
 ## Diagnostic format
 

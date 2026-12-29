@@ -1,8 +1,8 @@
-# last verified: v0.8.1 | 2026.11.17 | CURRENT LANGUAGE CONTRACT
+# last verified: v0.8.2 | 2026.12.29 | CURRENT LANGUAGE CONTRACT
 
 ## Explanation: design principles and future directions
 
-This document records design decisions and separates them from the current language contract. Any capability marked as a proposal or roadmap item below is not considered available in RBL 0.8.1.
+This document records design decisions and separates them from the current language contract. Any capability marked as a proposal or roadmap item below is not considered available in RBL 0.8.2.
 
 ## Principles
 
@@ -14,7 +14,7 @@ This document records design decisions and separates them from the current langu
 
 ## Possible language extensions
 
-Ideas under discussion include source modules/imports, multi-file compilation, globals/constants, exceptions, `defer`, nullable/container type expressions, slices, negative indexing, named struct construction, lambdas/closures, default/variadic/named arguments, overloads and async/await. Exact syntax and semantics may change; these ideas are not a specification of available features.
+Ideas under discussion include source modules/imports, multi-file compilation, user-declared global variables/constants, exceptions, `defer`, nullable/container type expressions, slices, negative indexing, named struct construction, lambdas/closures, default/variadic/named arguments, overloads and async/await. The existing predefined `rbl.math.pi` and `rbl.math.e` values are built-in namespace constants and are not user-declared globals. Exact syntax and semantics may change; these ideas are not a specification of available features.
 
 ## Module and plugin boundaries
 

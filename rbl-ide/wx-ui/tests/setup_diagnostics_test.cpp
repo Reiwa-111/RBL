@@ -63,6 +63,32 @@ int main() {
     require(missing_python[2].detail.find("RBL_PYTHON") != std::string::npos,
         "Python diagnostic must provide an actionable environment variable");
 
+    const auto gui = base / "app" / "rbl-studio-wx";
+    fs::create_directories(gui.parent_path());
+#ifdef _WIN32
+    const auto sibling_worker = gui.parent_path() / "rbl-studio-worker.exe";
+#else
+    const auto sibling_worker = gui.parent_path() / "rbl-studio-worker";
+#endif
+    const auto stale_worker = base / "old-build" / sibling_worker.filename();
+    std::ofstream(gui) << "test";
+    std::ofstream(sibling_worker) << "test";
+    const auto resolved_inherited = rbl::wxui::ResolveWorkerExecutable(worker, sibling_worker, gui);
+    require(resolved_inherited == sibling_worker,
+        "a valid launcher worker must match the GUI even when a saved worker also exists");
+    const auto resolved_configured = rbl::wxui::ResolveWorkerExecutable(worker, base / "missing-worker", gui);
+    require(resolved_configured == worker,
+        "an existing saved worker choice must be preserved when no launcher path is available");
+    const auto resolved_stale = rbl::wxui::ResolveWorkerExecutable(stale_worker, sibling_worker, gui);
+    require(resolved_stale == sibling_worker,
+        "a stale saved worker path must fall back to a valid launcher path");
+    const auto resolved_sibling = rbl::wxui::ResolveWorkerExecutable(stale_worker, base / "missing-worker", gui);
+    require(resolved_sibling == sibling_worker,
+        "a stale saved worker and missing launcher path must fall back beside the GUI");
+    fs::remove(sibling_worker);
+    const auto unresolved = rbl::wxui::ResolveWorkerExecutable(stale_worker, base / "missing-worker", gui);
+    require(unresolved.empty(), "missing saved, inherited and sibling workers must fail closed");
+
 #ifdef _WIN32
     const auto missing_tool = root / "toolchain/windows-x86_64/msys64/ucrt64/bin/as.exe";
 #else

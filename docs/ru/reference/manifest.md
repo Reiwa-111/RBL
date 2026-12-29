@@ -1,4 +1,4 @@
-# last verified: v0.8.1 | 2026.11.17 | CURRENT DOCUMENTATION REVIEW
+# last verified: v0.8.2 | 2026.12.29 | CURRENT DOCUMENTATION REVIEW
 
 ## Reference: `rbl.toml`
 

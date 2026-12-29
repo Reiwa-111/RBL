@@ -251,6 +251,27 @@ fn is_output_event(value: &Value) -> bool {
     value.get("event").and_then(Value::as_str) == Some("output")
 }
 
+fn record_dropped_output(value: &Value, dropped_frames: &mut u64, dropped_bytes: &mut u64) {
+    if !is_output_event(value) {
+        return;
+    }
+    *dropped_frames = dropped_frames.saturating_add(1);
+    let bytes = value
+        .get("text")
+        .and_then(Value::as_str)
+        .map_or(0, |text| text.len() as u64);
+    *dropped_bytes = dropped_bytes.saturating_add(bytes);
+}
+
+fn output_truncated_event(request_id: &Value, dropped_frames: u64, dropped_bytes: u64) -> Value {
+    json!({
+        "event": "output_truncated",
+        "request_id": request_id,
+        "dropped_frames": dropped_frames,
+        "dropped_bytes": dropped_bytes
+    })
+}
+
 fn reset_output_backpressure_if_drained(pending_len: usize, degraded: &mut bool) {
     if pending_len == 0 {
         *degraded = false;
@@ -334,6 +355,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let mut output_tx = Some(output_tx);
     let mut output_broken = false;
     let mut output_backpressure_degraded = false;
+    let mut dropped_output_frames = 0u64;
+    let mut dropped_output_bytes = 0u64;
     let mut pending_output = std::collections::VecDeque::<Value>::new();
     let mut pending_since: Option<Instant> = None;
     let output_tick = tick(Duration::from_millis(100));
@@ -351,7 +374,13 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                     match output_tx.as_ref().map(|sender| sender.try_send(value)) {
                         Some(Ok(())) => {}
                         Some(Err(TrySendError::Full(value))) => {
-                            if !(output_backpressure_degraded && is_output_event(&value)) {
+                            if output_backpressure_degraded && is_output_event(&value) {
+                                record_dropped_output(
+                                    &value,
+                                    &mut dropped_output_frames,
+                                    &mut dropped_output_bytes,
+                                );
+                            } else {
                                 pending_output.push_back(value);
                                 pending_since = Some(Instant::now());
                             }
@@ -362,13 +391,22 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                     // Once a consumer has exceeded the bounded backpressure
                     // window, stop retaining bulk output. Control frames remain
                     // ordered and bounded in pending_output.
+                    record_dropped_output(
+                        &value,
+                        &mut dropped_output_frames,
+                        &mut dropped_output_bytes,
+                    );
                 } else if pending_output.len() < MAX_PENDING_OUTPUT_EVENTS {
                     pending_output.push_back(value);
-                } else if output_backpressure_degraded && is_output_event(&value) {
-                    // The queue is full of control events; drop only output.
                 } else if output_backpressure_degraded {
                     if let Some(index) = pending_output.iter().position(is_output_event) {
-                        pending_output.remove(index);
+                        if let Some(dropped) = pending_output.remove(index) {
+                            record_dropped_output(
+                                &dropped,
+                                &mut dropped_output_frames,
+                                &mut dropped_output_bytes,
+                            );
+                        }
                         pending_output.push_back(value);
                     } else {
                         failed = true;
@@ -460,7 +498,11 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                         }
                         let request_id = request.request_id.clone();
                         match start_task(request, app_root, &workspace_root, &settings_value, &event_tx) {
-                            Ok(task) => active = Some(task),
+                            Ok(task) => {
+                                dropped_output_frames = 0;
+                                dropped_output_bytes = 0;
+                                active = Some(task);
+                            }
                             Err(message) => queue_output!(json!({ "event": "error", "request_id": request_id, "message": message })),
                         }
                     }
@@ -543,6 +585,15 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                         if let Some(mut task) = active.take() {
                             if let Some(join) = task.join.take() { let _ = join.join(); }
                         }
+                        if dropped_output_frames > 0 {
+                            queue_output!(output_truncated_event(
+                                &request_id,
+                                dropped_output_frames,
+                                dropped_output_bytes,
+                            ));
+                            dropped_output_frames = 0;
+                            dropped_output_bytes = 0;
+                        }
                     }
                     queue_output!(event_json(&request_id, event));
                     // Keep draining accepted events during shutdown. The `bye`
@@ -595,7 +646,18 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                         // order. A parent that never drains must use its own
                         // bounded process-termination fallback.
                         output_backpressure_degraded = true;
-                        pending_output.retain(|value| !is_output_event(value));
+                        pending_output.retain(|value| {
+                            if is_output_event(value) {
+                                record_dropped_output(
+                                    value,
+                                    &mut dropped_output_frames,
+                                    &mut dropped_output_bytes,
+                                );
+                                false
+                            } else {
+                                true
+                            }
+                        });
                         pending_since = None;
                     }
                     if failed {
@@ -766,5 +828,32 @@ mod worker_tests {
             !degraded,
             "a drained queue must allow output delivery to recover"
         );
+    }
+
+    #[test]
+    fn output_truncation_counts_utf8_bytes_and_ignores_control_events() {
+        let mut frames = 0;
+        let mut bytes = 0;
+        record_dropped_output(
+            &json!({"event": "started", "request_id": 9}),
+            &mut frames,
+            &mut bytes,
+        );
+        record_dropped_output(
+            &json!({"event": "output", "text": "Aé猫"}),
+            &mut frames,
+            &mut bytes,
+        );
+        assert_eq!(frames, 1);
+        assert_eq!(bytes, "Aé猫".len() as u64);
+    }
+
+    #[test]
+    fn output_truncation_notice_is_task_scoped_and_includes_totals() {
+        let event = output_truncated_event(&json!(42), 7, 8192);
+        assert_eq!(event["event"], "output_truncated");
+        assert_eq!(event["request_id"], 42);
+        assert_eq!(event["dropped_frames"], 7);
+        assert_eq!(event["dropped_bytes"], 8192);
     }
 }

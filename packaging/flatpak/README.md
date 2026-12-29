@@ -43,14 +43,14 @@ Install the GNOME 51 SDK/runtime and build the local Flatpak bundle:
 flatpak install flathub org.gnome.Platform//51 org.gnome.Sdk//51
 flatpak-builder --force-clean --repo="$HOME/.cache/rbl-studio/flatpak-repo" \
   "$HOME/.cache/rbl-studio/flatpak-build" "$MANIFEST"
-flatpak build-bundle "$HOME/.cache/rbl-studio/flatpak-repo" "$HOME/RBLStudio-0.8.1-linux-x86_64.flatpak" \
+flatpak build-bundle "$HOME/.cache/rbl-studio/flatpak-repo" "$HOME/RBLStudio-0.8.2-linux-x86_64.flatpak" \
   com.reiwa.rblstudio
 ```
 
 Install and run locally:
 
 ```sh
-flatpak install --user "$HOME/RBLStudio-0.8.1-linux-x86_64.flatpak"
+flatpak install --user "$HOME/RBLStudio-0.8.2-linux-x86_64.flatpak"
 flatpak run com.reiwa.rblstudio
 ```
 

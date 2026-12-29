@@ -241,7 +241,7 @@ size_t rbl_hash_string(const char *text){
     return (size_t)h;
 }
 
-void fatal_at(SourcePos p, const char *fmt, ...) {
+_Noreturn void fatal_at(SourcePos p, const char *fmt, ...) {
     va_list ap;
     fprintf(stderr, "%s:%zu:%zu: error [%s]: ", p.file ? p.file : "<input>",
             p.line, p.col, diagnostic_stage_name(g_diag_stage));
@@ -253,7 +253,7 @@ void fatal_at(SourcePos p, const char *fmt, ...) {
     exit(1);
 }
 
- void fatal(const char *fmt, ...) {
+ _Noreturn void fatal(const char *fmt, ...) {
     va_list ap;
     fprintf(stderr, "RBL compiler error: ");
     va_start(ap, fmt);
@@ -279,6 +279,7 @@ void fatal_at(SourcePos p, const char *fmt, ...) {
     return q;
 }
  char *xstrdup(const char *s) {
+    if (!s) fatal("internal error: xstrdup(NULL)");
     size_t n = strlen(s) + 1;
     char *p = xmalloc(n);
     memcpy(p, s, n);

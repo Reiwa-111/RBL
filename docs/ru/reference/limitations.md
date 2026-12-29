@@ -1,6 +1,6 @@
-# last verified: v0.8.1 | 2026.11.17 | CURRENT 0.8.1 CONTRACT REVIEW
+# last verified: v0.8.2 | 2026.12.29 | CURRENT 0.8.2 CONTRACT REVIEW
 
-## Reference: ограничения RBL 0.8.1
+## Reference: ограничения RBL 0.8.2
 
 Этот список намеренно отделяет реализованный язык от обсуждаемых возможностей. Отсутствие конструкции — не обязательно ошибка дизайна; это означает, что текущий compiler/runtime не обещает её поддержку.
 
@@ -8,7 +8,7 @@
 
 - Только x86-64 Linux ELF64 и x86-64 Windows PE/COFF.
 - Один исходный файл на программу; нет source `import`, модулей и multi-file compilation.
-- Нет глобальных переменных и констант.
+- Нет пользовательских глобальных переменных и констант. Предопределённые `rbl.math.pi` и `rbl.math.e` — единственные встроенные квалифицированные константы с плавающей точкой; это не пользовательские объявления.
 - Нет исключений, `try`/`catch`/`finally`, `raise` и `defer`.
 - Нет lambda expressions и closures.
 - Нет default, variadic или named arguments; нет overload resolution.

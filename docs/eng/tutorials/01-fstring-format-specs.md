@@ -1,6 +1,6 @@
 # Lesson 1: bounded f-string format specifications
 
-RBL 0.8.0 introduced a deliberately bounded format grammar. In 0.8.1 it remains part of the language contract. A field can specify fill, alignment, minimum width, precision and a conversion type.
+RBL 0.8.0 introduced a deliberately bounded format grammar. In 0.8.2 it remains part of the language contract. A field can specify fill, alignment, minimum width, precision and a conversion type.
 
 ```rbl
 func main() (

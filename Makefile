@@ -113,6 +113,6 @@ clean-cache:
 # disposable directories; source materials and release evidence under build/
 # are intentionally left in place.
 clean-build:
-	rm -rf -- "$(COMPILER_BUILD)" "$(OUTPUT)/wx-ui-linux" "$(OUTPUT)/cargo-target-wx-ui-linux" "$(OUTPUT)/wxwidgets-source-3.2.4" "$(OUTPUT)/rust-link-libs"
+	rm -rf -- "$(COMPILER_BUILD)" "$(OUTPUT)/wx-ui-linux" "$(OUTPUT)/cargo-target-wx-ui-linux" "$(OUTPUT)/wxwidgets-source-3.2.4"
 	rm -f -- "$(OUTPUT)/wx-ui-current-linux.path"
 	rm -f -- "$(BIN)/rblc-asm" "$(BIN)/rbl_runtime.o" "$(BIN)/rbl_containers.o" "$(BIN)/rbl_abi.o" "$(BIN)/rbl_format.o"

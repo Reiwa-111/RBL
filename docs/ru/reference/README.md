@@ -1,8 +1,8 @@
-# last verified: v0.8.1 | 2026.11.17 | CURRENT DOCUMENTATION REVIEW
+# last verified: v0.8.2 | 2026.12.29 | CURRENT DOCUMENTATION REVIEW
 
 ## Reference
 
-Нормативные страницы RBL 0.8.1:
+Нормативные страницы RBL 0.8.2:
 
 - [Синтаксис языка](syntax.md) — выражения, операторы, функции, циклы, контейнеры и edge cases.
 - [Стандартная библиотека](standard-library.md) — global functions и namespace APIs.

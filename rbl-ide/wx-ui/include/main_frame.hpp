@@ -40,6 +40,7 @@ public:
     MainFrame();
     ~MainFrame() override;
     void OpenStartupFile(const wxString& path);
+    void SetStatusText(const wxString& text, int number = 0) override;
     void OpenStartupFiles(const wxArrayString& paths);
 
 private:
@@ -85,16 +86,22 @@ private:
     wxTextCtrl* find_query_{};
     wxTextCtrl* replace_query_{};
     wxCheckBox* find_match_case_{};
+    wxCheckBox* find_whole_word_{};
+    wxCheckBox* find_regex_{};
+    wxCheckBox* find_in_selection_{};
     wxStaticText* find_status_{};
     wxTreeCtrl* project_{};
+    wxPanel* status_panel_{};
+    bool run_tool_showing_stop_{};
+    wxString status_texts_[8];
+    wxColour status_fg_{205, 211, 220};
+    wxColour status_bg_{30, 33, 40};
     wxImageList* project_images_{};
     wxTextCtrl* output_{};
     wxAuiNotebook* output_tabs_{};
     wxListCtrl* problems_{};
     wxListCtrl* search_results_{};
-    wxTextCtrl* input_{};
-    wxButton* send_button_{};
-    wxButton* eof_button_{};
+    bool console_stdin_editable_{};
     wxProcess* worker_{};
     long worker_pid_{-1};
     wxTimer worker_timer_;
@@ -123,6 +130,7 @@ private:
     bool worker_ready_{};
     bool task_running_{};
     bool task_started_{};
+    bool active_output_truncated_{};
     bool close_after_task_{};
     bool active_task_accepts_stdin_{};
     bool restart_worker_pending_{};
@@ -150,6 +158,11 @@ private:
     bool editor_auto_check_{true};
     bool editor_auto_save_{false};
     bool editor_syntax_highlighting_{true};
+    bool editor_insert_spaces_{true};
+    bool editor_show_whitespace_{false};
+    bool editor_highlight_line_{true};
+    bool editor_clear_console_{false};
+    int editor_auto_check_delay_ms_{750};
     bool compact_mode_{};
     wxString default_layout_;
     wxString toolchain_mode_{"auto"};
@@ -172,11 +185,13 @@ private:
     void ApplyEditorSettings(wxStyledTextCtrl* editor);
     void ApplyUiTheme();
     void UpdateToolbarState();
+    void UpdateStatusExtraInfo();
+    void DrawStatusPanel(wxDC& dc);
     void UpdateDocumentLimits();
     void NewDocument();
     void NewTextDocument();
     void OpenDocument();
-    void OpenDocumentPath(const wxString& path,
+    bool OpenDocumentPath(const wxString& path,
                           const rbl::wxui::FileIdentity* expected_identity = nullptr);
     bool SaveDocument(wxWindow* page, bool save_as);
     bool CanClosePage(wxWindow* page);
@@ -192,10 +207,14 @@ private:
     void StartTask(const wxString& task);
     void PollWorker();
     void HandleWorkerEvent(const wxString& line);
-    void SendStdin();
+    void SetConsoleStdinEnabled(bool enabled);
+    void ProtectConsoleRange(long from, long to);
+    void SubmitConsoleLine();
+    void SendStdinLine(const wxString& line);
     void SendStdinEof();
     wxStyledTextCtrl* CurrentEditor() const;
     void ConfigureEditor(wxStyledTextCtrl* editor);
+    void DrawBlockGuides(wxStyledTextCtrl* editor);
     void StyleRbl(wxStyledTextCtrl* editor, int requested_end);
     void UpdateFolding(wxStyledTextCtrl* editor);
     void UpdateDocumentTitle(wxStyledTextCtrl* editor);
@@ -218,7 +237,6 @@ private:
     void OnBenchmarks(wxCommandEvent& event);
     void OnDoctor(wxCommandEvent& event);
     void OnStop(wxCommandEvent& event);
-    void OnSendStdin(wxCommandEvent& event);
     void OnWorkerTimer(wxTimerEvent& event);
     void OnWorkerExit(wxProcessEvent& event);
     void OnEditorStyleNeeded(wxStyledTextEvent& event);
@@ -233,11 +251,11 @@ private:
     void OnFindNext(wxCommandEvent& event);
     void OnFindPrevious(wxCommandEvent& event);
     void ShowFindPanel(bool show_replace);
+    int FindSearchFlags();
     void FindInCurrentEditor(bool backwards);
     void ReplaceInCurrentEditor(bool all);
     void OnCloseCurrentMenu(wxCommandEvent& event);
     void OnFrameClose(wxCloseEvent& event);
-    void OnStdinEof(wxCommandEvent& event);
     void OnProjectFileActivated(wxTreeEvent& event);
     void OnProjectItemExpanding(wxTreeEvent& event);
     void OnProjectItemCollapsed(wxTreeEvent& event);

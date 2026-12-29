@@ -66,6 +66,7 @@ target_link_libraries(rbl-studio-wx PRIVATE ${RBL_WX_LIBRARIES})
 target_compile_definitions(rbl-studio-wx PRIVATE wxUSE_STC=1)
 
 if(WIN32)
+    target_link_libraries(rbl-studio-wx PRIVATE dwmapi)
     target_sources(rbl-studio-wx PRIVATE "${_rbl_wx_rc}")
     target_include_directories(rbl-studio-wx PRIVATE "${_rbl_wx_include_root}")
     target_compile_definitions(rbl-studio-wx PRIVATE
@@ -106,6 +107,14 @@ if(BUILD_TESTING)
     target_include_directories(rbl-studio-theme-palette-test PRIVATE include)
     target_link_libraries(rbl-studio-theme-palette-test PRIVATE ${RBL_WX_LIBRARIES})
     add_test(NAME rbl-studio-theme-palette COMMAND rbl-studio-theme-palette-test)
+    add_executable(rbl-studio-block-guides-test tests/block_guides_test.cpp)
+    target_include_directories(rbl-studio-block-guides-test PRIVATE include)
+    if(MSVC)
+        target_compile_options(rbl-studio-block-guides-test PRIVATE /W4 /permissive-)
+    else()
+        target_compile_options(rbl-studio-block-guides-test PRIVATE -Wall -Wextra -Wpedantic -Werror)
+    endif()
+    add_test(NAME rbl-studio-block-guides COMMAND rbl-studio-block-guides-test)
     if(UNIX)
         add_executable(rbl-studio-posix-file-metadata-test
             ../../tests/posix_file_metadata.cpp

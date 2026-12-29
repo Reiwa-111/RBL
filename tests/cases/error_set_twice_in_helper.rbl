@@ -1,0 +1,10 @@
+func h(n int) int (
+    set m = n + 1
+    set m = m + 1
+    return m
+)
+func main() (
+    set x = 1
+    set y = h(x)
+    print(y)
+)

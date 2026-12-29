@@ -110,6 +110,7 @@ def run_open(path: pathlib.Path, profile: pathlib.Path):
 def main() -> None:
     fixture = pathlib.Path(tempfile.mkdtemp(prefix="rbl-wx-file-limit-", dir=BUILD_DIR))
     profile = pathlib.Path(tempfile.mkdtemp(prefix="rbl-wx-file-limit-profile-"))
+    (profile / "ui.ini").write_text("[Setup]\nCompleted=1\n", encoding="utf-8")
     try:
         exact = fixture / "exact-16MiB.rbl"
         oversized = fixture / "over-16MiB.rbl"

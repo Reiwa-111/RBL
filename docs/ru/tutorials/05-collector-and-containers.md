@@ -5,7 +5,7 @@
 ```rbl
 func main() (
     set labels = ["lexer", "parser", "codegen"]
-    set details = {"release": "0.8.1", "abi": "1.2.0"}
+    set details = {"release": "0.8.2", "abi": "1.2.0"}
     set release = details["release"]
     set title = f"RBL {release}"
     let labels[1] = title

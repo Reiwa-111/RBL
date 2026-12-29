@@ -1,11 +1,200 @@
-# RBL Studio — RBL 0.8.1 release-preparation manifest
-# Snapshot: RBL 0.8.1 / 2026-11-17 (documentation, acceptance and source-tree preparation)
-# Status: RBL Studio 0.8.1 was published on 2026-11-17 as v0.8.1. The previous 0.8.0 source release remains v0.8.0-r2.
+# RBL Studio — RBL 0.8.2 release manifest
+# Snapshot: RBL 0.8.2 / 2026-12-29 (IDE workflow completion and cleanup on the published 0.8.1 base)
+# Status: RBL Studio 0.8.2 is the final release version and is ready for the defined tagged source-tree release scope with disclosed limitations. The working tree has not yet been committed/tagged or published. The previous 0.8.1 source release remains v0.8.1 (2026-11-17); the previous 0.8.0 source release remains v0.8.0-r2.
 # GitHub release policy: publish the tagged repository source tree directly. Do not create ZIP/portable archives, binary release assets, or separately assembled corresponding-source archives; none is a release deliverable or publication gate.
 
-## Current status — 0.8.1 published release / 0.8.0 previous baseline (2026-11-17)
+## Current status — 0.8.2 final release version ready with disclosed limitations / 0.8.1 published baseline (2026-12-29)
 
-- Repository/compiler version: 0.8.1. Runtime ABI: 1.2.0.
+- Repository/compiler version: 0.8.2. Runtime ABI: 1.2.0.
+- Release-readiness verdict (2026-12-29): READY WITH DISCLOSED LIMITATIONS for
+  the defined tagged repository-source-tree release model. No known in-scope
+  software or executable-test blocker remains. Pristine-VM acceptance was
+  explicitly excluded as infeasible and is not marked PASS; this verdict does
+  not claim clean-machine installation acceptance, legal certification, or
+  publication. The final working-tree release version still requires a separately
+  authorised commit/tag and GitHub publication step.
+- 0.8.2 scope: IDE workflow completion (wx frontend + Rust worker) and cleanup.
+  The working tree contains WP-A..I: stale-frame rejection by `request_id`,
+  document reopen and auto-check fixes, per-task Problems clearing, Find in
+  Files cancellation and stderr caps, stale snapshot sweeping, Whole word,
+  Find Regex and In-selection, the System theme (six themes total), console-native
+  stdin with Enter/Ctrl+D and protected output ranges, the smart right-aligned
+  Run/Stop toolbar, the grouped 21 DIP status pane, native dark scrollbars,
+  active-tab underline, compact mode, High Contrast and block-guide rendering,
+  tab-artifact clipping and clean close via `worker_->Detach()`. The previous
+  Rust desktop frontend source tree, Cargo binary target, optional feature and
+  GUI-only dependencies were removed; Cargo builds only `rbl-studio-worker`, and
+  the CMD/VBS/SH launchers have no fallback executable. Compiler fast paths add
+  rotated fast loops, multi-statement fast functions, leaf inlining
+  (`int_expr_inlinable`), direct conditional jumps and a hot-local loop register
+  pass; `examples/game_of_life.rbl` was restored and the 64th direct regression
+  case `tests/cases/error_set_twice_in_helper.rbl` was added.
+- Worker startup validates the saved `Setup/WorkerPath` instead of allowing an
+  obsolete preference to overwrite the launcher-selected executable. A valid
+  launcher path wins to keep the GUI/worker pair matched; otherwise a valid
+  saved path or the worker beside the GUI is used. Invalid saved paths are
+  repaired and flushed back to `ui.ini`. `RBLStudio.cmd` prefers the last
+  successful build pointer and falls back to the packaged `bin/` payload.
+- Shipped Windows payload refreshed from the native Release build on
+  2026-12-29:
+  `bin/win-x86_64/studio/rbl-studio-wx.exe` SHA-256
+  `3fed9017877f893bf3192e3aaf17745c3a49f94b6cba38af61c82a5a1f40c587` and
+  `rbl-studio-worker.exe` SHA-256
+  `c10e1461e1fa9a378e4bd8574428a2b51626e8397f0ff844af56690394f43f48`,
+  byte-identical to `build/output/wx-ui-win-0.8.2-worker-default-20261229`. The 19 packaged
+  wx/MinGW DLLs match that build by SHA-256, so only these two executables were
+  replaced. The previous installed EXEs and their checksums are preserved in
+  `build/output/backup-win-native-20261229/` and the final pre-install GUI is
+  backed up at `build/output/backup-win-native-20261229-enospc-final/`; the
+  immediately preceding GUI/worker pair is preserved at
+  `build/output/backup-win-native-20261229-worker-path-repair/`.
+  `bin/win-x86_64/studio` contains exactly 21 runtime files (2 EXEs and 19 DLLs),
+  no subdirectories or temporary/rollback files. The launcher pointer resolves
+  to this installed directory.
+  `RBLStudio.cmd` and
+  `RBLStudio.vbs` launched the installed GUI with one worker child, forwarded
+  a Unicode source path containing spaces, and shut down cleanly. The VBS
+  launcher was corrected from window style 0 to 1 so the IDE is visible while
+  the script host remains hidden. `tools/build_wx_ide.ps1` no longer stages
+  legacy GNU import libraries; `tests/test_wx_build_script.py` and the
+  PowerShell syntax check pass.
+- Installed launcher regression: `tests/wx_gui_worker_startup.py` invoked
+  `RBLStudio.cmd` with a temporary profile containing the obsolete
+  `wx-ui-win-0.8.1` worker path. The launcher selected the matching GUI/worker
+  pair from `bin/`, started exactly one worker, and the GUI repaired and flushed
+  the saved path. `tests/wx_gui_output_truncation.py` also passed against the
+  newly installed GUI. Setup diagnostics CTest covered launcher precedence,
+  saved-path fallback, sibling fallback and fail-closed behavior.
+- Current regression evidence (2026-12-29): `python rbl.py test` exited 0 with
+  64/64 direct RBL regression cases and 63/63 compiler diagnostics;
+  `python tests/check_corpus.py` passed 131 sources (60 examples and 71 test
+  sources: 124 positive, 124 assembled, 7 expected rejects, 0 failures);
+  Windows CTest 16/16; native Windows worker `cargo test` 33/33, including
+  the cross-process LockFileEx regression, and Windows GNU Clippy
+  `-D warnings` pass; wx visual consistency 47/47; DPI static checks 12/12;
+  theme smoke 6/6 across all six themes; close probes 6/6 with clean exit
+  (idle, saved file, unsaved discard, diagnostics, active task cancel,
+  deferred Find in Files); installed Windows SaveDocument GUI acceptance
+  30/30; installed theme/focus smoke 6/6 plus Ctrl+F/Esc; installed worker
+  startup 1/1; Linux CTest 15/15; live Linux ENOSPC retry acceptance passed
+  byte-for-byte (8,322 bytes) after an initial full-tmpfs failure. The
+  documentation validation passed with 104 Markdown
+  files and 517 relative links, 0 missing targets, 0 bad fragments and matching
+  EN/RU heading hierarchies (8/8 reference, 7/7 how-to, 10/10 explanation).
+- Additional worker/UI verification on 2026-12-29: WSL Ubuntu 24.04
+  `cargo test --workspace --locked` passed 35/35 and
+  `cargo clippy --workspace --all-targets --locked -- -D warnings` passed;
+  `python tests/test_wx_worker_lifecycle.py` passed 22/22. The live Windows
+  `tests/wx_gui_quick_open_keyboard.py` passed against the shipped 0.8.2 GUI
+  (`96b38abda2b7d3f059e002042ea4110fe27e14e0e54b0cc96dc779eb318bd590`):
+  Ctrl+P, focused search input, typed filter, Down/Up, Enter opens the selected
+  file, and Esc cancels without changing the open document.
+- Baseline evidence from 0.8.1/0.8.0: `python rbl.py test` passed 63/63 direct
+  cases and 63/63 diagnostics on 0.8.1; Windows CTest 15/15; Linux CTest 14/14;
+  Flatpak payload tests 6/6; Linux CTest 14/14 passed again on 2026-12-12
+  (before the December 13-29 changes); worker `cargo test` 32/32 and Clippy
+  passed on 2026-12-12. Windows SaveDocument passed 27/27 with an isolated
+  fixture. Windows multi-monitor persistence, floating-pane restoration,
+  saved-layout migration and off-screen recovery passed; the user confirmed
+  that the real mixed-DPI Windows scenario was tested successfully on the 0.8.1
+  baseline. The user also confirms PASS for the live DPI acceptance on the 0.8.2
+  GUI; the detailed live run artifacts were not independently re-audited here.
+- The user confirms that the two-hour (7,200-second) Windows resource soak
+  on 0.8.2 completed successfully. Marked PASS by user confirmation; the raw
+  CSV/verdict have not yet been independently re-audited in this workspace.
+  The installed GUI/worker SHA-256 values were independently rechecked against
+  the staging build and the values recorded below. The pristine-VM run is excluded as infeasible,
+  not represented as passed.
+- Flatpak payload preparation, local bundle installation and sandbox CLI checks
+  passed on the 0.8.1 baseline. Interactive Flatpak GUI/display/portal
+  acceptance and Flathub publication are not claimed. Native Linux
+  GUI/build/install verification is scoped to Ubuntu 24.04 with system
+  wxWidgets 3.2.4 and host GTK 3.
+- Owner disposition dated 2026-12-29: CVE-2026-90801 is closed as a 0.8.2
+  release blocker by acceptance of residual risk strictly within the supported
+  compiler-generated COFF workflow; this is risk acceptance, not an upstream
+  fix or a claim that arbitrary ELF input is safe. The current MSYS2 Binutils
+  package inventory still lists the CVE, and Debian still reports the current
+  2.47.50.20261212-1 package as unfixed. Items 3 (live DPI),
+  5 (7,200-second resource soak) and 8 (Linux CTest after the December changes)
+  are marked PASS by user confirmation; their underlying raw artifacts were not
+  independently re-audited in this turn. The live ENOSPC retry acceptance is
+  now independently PASS on Linux. Item 4 (pristine-VM run) remains excluded
+  from this release acceptance plan as infeasible and is not represented as
+  passed.
+- The keyboard-only Quick Open acceptance path is now PASS (see the live test
+  above). The worker implementation findings below have code and native runtime
+  verification; remaining 0.8.2 acceptance gaps are not worker build failures.
+  File watching is unavailable in the MSYS2 wxWidgets build
+  (`wx/fs_watcher.h` absent, `wxUSE_FILESYSTEM_WATCHER=0`); collapse-to-rescan is
+  the shipped fallback.
+- Worker finding and native Windows implementation update (2026-12-29):
+  - Snapshot cleanup no longer deletes active new-format snapshots by age
+    alone. New snapshots use the rbl-snapshot-safe-*.rbl prefix and each active
+    snapshot task holds a shared per-user lifecycle lock for its full lifetime.
+    Cleanup requires a nonblocking exclusive lock; if any worker instance is
+    active, the sweep is skipped. POSIX uses flock; Windows uses LockFileEx.
+    Legacy source-*.rbl files are deliberately excluded because older workers
+    do not participate in this lock protocol. The cross-process ownership
+    regression passed first on WSL and then in the native Windows test harness:
+    LockFileEx shared/exclusive contention was exercised across two real
+    Windows processes and the active snapshot survived until lock release.
+  - The worker now counts every discarded output frame and its UTF-8 byte
+    length, then emits one request-scoped output_truncated control event before
+    Finished. The wx GUI validates the request_id and displays the loss totals
+    in its console and status bar. The native Windows backpressure stress test
+    passed: 2,220,032 delivered bytes plus 59,279,968 reported discarded bytes
+    equal the 61,500,000 expected bytes; the subsequent recovery task delivered
+    all 61,500,000 bytes. Native shutdown ordering passed with Finished before
+    bye and exit code 0. The native GUI was rebuilt and the installed GUI-worker
+    startup path was exercised. A dedicated installed-GUI acceptance test,
+    tests/wx_gui_output_truncation.py, now drives a synthetic protocol worker:
+    a deliberately stale request_id event is ignored, the matching event
+    renders exactly one warning with 7 discarded frames and 8,192 bytes, and
+    the Output truncated status survives Finished. A second normal-output task
+    reaches Finished without an additional warning. This validates the GUI
+    consumer and rendering path; the real worker's loss accounting, byte
+    reconciliation and recovery remain independently covered by the native
+    backpressure stress test above. The pristine-VM acceptance remains
+    excluded as infeasible and is not represented as passed.
+  - Added tests/studio_worker_lifecycle.py for one complete
+    initialize/start/output/stdin/cancel/finished/shutdown/bye NDJSON session.
+    The native Windows subprocess run passed and verified cancellation exit
+    code 130 while using the app-local trimmed CPython runtime.
+  - Native Windows build/acceptance: tools/build_wx_ide.ps1 built the GUI with
+    MSYS2 UCRT64 GCC 16.2.0 and wxWidgets 3.2.11, and built the optimized worker
+    for x86_64-pc-windows-gnu. Native CTest passed 16/16; native worker unit
+    tests passed 33/33; tests/test_wx_worker_lifecycle.py passed 22/22;
+    complete NDJSON lifecycle, backpressure/recovery, shutdown ordering and
+    GUI-worker startup passed. The 19 packaged wx/MinGW DLLs match the staged
+    build byte-for-byte, so only the GUI and worker EXEs were replaced.
+  - Installed hashes: GUI
+    fbe0592465a627f4c466173fe3524dd44cc43c5f51677d3aa8f69367d3cddddb;
+    worker b97f11573536296074045aaa084686c1df7456ddcdfc8acf5ef3be012068067e.
+    Rollback copies and their SHA256SUMS are preserved in
+    build/output/backup-win-native-20261229/ and
+    build/output/backup-win-native-20261229-enospc-final/.
+  - Launch verification: RBLStudio.cmd and RBLStudio.vbs both launched the
+    installed GUI/worker pair and forwarded a Unicode source path containing
+    spaces. Both paths shut down the GUI and worker cleanly. Native testing
+    exposed that VBS window style 0 hid the IDE itself; RBLStudio.vbs now uses
+    style 1 so the script host stays hidden while the GUI is visible.
+  - The worker implementation findings are addressed and verified on native
+    Windows. SaveDocument now copies Scintilla's UTF-8 bytes from the owning
+    `GetTextRaw()` buffer instead of calling `GetText().ToUTF8()` on a temporary
+    `wxString`; this fixes the use-after-lifetime corruption observed on retry
+    after ENOSPC. The live Linux tmpfs probe verifies the first failed save
+    leaves the original bytes intact and the retry writes all 8,322 expected
+    bytes with no temporary artifacts. The Windows GUI byte-roundtrip suite
+    passed 30/30 on the installed build. GUI truncation-warning consumer
+    acceptance is now PASS via the synthetic-worker UI automation described
+    above. Pristine-VM acceptance remains excluded as infeasible and is not
+    represented as passed. Version 0.8.2 is ready for the defined source-tree
+    release scope with disclosed limitations; clean-machine installation
+    acceptance and legal sign-off are not claimed.
+  File watching is unavailable in the MSYS2 wxWidgets build
+  (`wx/fs_watcher.h` absent, `wxUSE_FILESYSTEM_WATCHER=0`); collapse-to-rescan is
+  the shipped fallback.
 - GitHub publication model: the release is the tagged repository source tree.
   Do not assemble or attach ZIP/portable archives, binary assets, or separate
   corresponding-source archives. The Windows checkout contains locally usable
@@ -19,11 +208,6 @@
   removed on 2026-11-15; their hashes remain recorded in historical
   audit/verification material under `verification/`. They are not current
   release deliverables and must not be recreated for publication.
-- The 0.8.0 published baseline was verified on 2026-11-15. For 0.8.1, Windows wx GUI compilation succeeded; Ubuntu 24.04 system-wx GUI/worker build and native shell install completed; local Flatpak bundle/sandbox CLI checks passed. See the dated verification records below.
-- Current regression evidence: `python rbl.py test` exited 0 with 63/63 direct ASM cases and 63/63 compiler diagnostics; Windows CTest 15/15; Linux CTest 14/14; DPI static tests 12/12; Flatpak payload tests 6/6. Documentation validation passed with 103 Markdown files and 538 relative links.
-- Windows multi-monitor persistence, floating-pane restoration, saved-layout migration and off-screen recovery passed in the live check. The user additionally confirmed that the real mixed-DPI Windows scenario was checked successfully. The exact physical scale pair and visual checklist are not independently recorded in this manifest.
-- The user confirms that the two-hour (7,200-second) Windows resource soak completed successfully. Marked PASS by user confirmation; the raw CSV/verdict and exact final GUI/worker hashes have not yet been independently re-audited in this workspace. A pristine-VM run is not recorded.
-- Flatpak payload preparation, local bundle installation and sandbox CLI checks passed. Interactive Flatpak GUI/display/portal acceptance and Flathub publication are not claimed. Native Linux GUI/build/install verification is scoped to Ubuntu 24.04 with system wxWidgets 3.2.4 and host GTK 3.
 - Source/provenance references in the checkout: the Rust worker source tree
   (`rbl-ide/worker`), the wxWidgets IDE sources (`rbl-ide/wx-ui`) and the pinned
   Windows toolchain bundle with `SOURCE_CODE.md` and the toolchain manifest.
@@ -33,10 +217,13 @@
   required, published, or attached for a GitHub source-code release. This does
   not waive third-party license obligations that apply if bundled binaries are
   redistributed; notices and provenance records remain in the repository.
-- No separate ZIP/portable archive, binary release asset or corresponding-source archive is a GitHub release deliverable or publication gate. This does not waive third-party license obligations for any bundled binaries. Notices and provenance are maintained in-tree; this is not a formal legal opinion.
-- Known technical boundaries remain documented: Binutils 2.47-4 is listed for CVE-2026-90801 with residual risk accepted only for the supported compiler-generated COFF workflow; the Windows `ReplaceFileW` leaf race is deferred to 0.9; POSIX existing-target saves fail closed when atomic exchange is unavailable.
+- Known technical boundaries remain documented: Binutils 2.47-4 is listed for
+  CVE-2026-90801 with residual risk accepted by the user only for the supported
+  compiler-generated COFF workflow (not an upstream fix); the Windows `ReplaceFileW` leaf race is
+  deferred to 0.9; POSIX existing-target saves fail closed when atomic exchange
+  is unavailable.
 - GitHub Release [`v0.8.1`](https://github.com/Reiwa-111/RBL/releases/tag/v0.8.1) was published on 2026-11-17, with no manually attached assets. Annotated tag `v0.8.1` points to commit `6861185a3165985e05f2b002efe2d6b40f0bcb6f`. The older public `v0.8.0` placeholder remains untouched; `v0.8.0-r2` remains the previous 0.8.0 source snapshot.
-- The dated entries below are historical checkpoints. Where they say `UNRELEASED`, `PRE-RELEASE` or `RELEASE BLOCKED`, that was the status at that time; this current section is authoritative for the published 0.8.1 release.
+- The dated entries below are historical checkpoints. Where they say `UNRELEASED`, `PRE-RELEASE` or `RELEASE BLOCKED`, that was the status at that time; this current section is authoritative for the 0.8.2 final release-version status, and the 0.8.1 publication record below remains historical fact.
 - Tag note: the older public `v0.8.0` tag still contains the damaged
   `examples/utilities/source-WUDMB5.rbl`. The working tree contains the corrected
   1,093-byte file (the earlier packaged archives carried it too). The local
@@ -187,12 +374,10 @@ x86-64 assembly; user RBL programs are not compiled through C.
   and retained safe points for allocating statements; the full suite runs it.
 - Linux/Windows runtime and toolchain paths include ABI, container and format
   objects; the standalone Linux rebuild script builds the complete Runtime.
-- RBL Studio's primary desktop frontend is the native C++20/wxWidgets 3.2 /
-  Scintilla application in `rbl-ide/wx-ui/`, paired with `rbl-studio-worker`.
-  The former Rust/egui source remains as a legacy reference; when wx is
-  unavailable, `RBL_STUDIO_ALLOW_LEGACY=1` permits fallback to a separately
-  built executable from a developer checkout. It is not included in the wx
-  installer. The primary frontend uses no Chromium, WebView, WebKit or CEF runtime.
+- RBL Studio's desktop frontend is the native C++20/wxWidgets 3.2 / Scintilla
+  application in `rbl-ide/wx-ui/`, paired with `rbl-studio-worker`. Cargo builds
+  only that worker, and the launchers have no fallback executable. The frontend
+  uses no Chromium, WebView, WebKit or CEF runtime.
 - IDE compiler integration uses the existing `tools/rbltool.py` driver with
   argument-safe process creation, streamed output, cancellable process-tree
   termination, unsaved-buffer snapshots and atomic source/settings writes.
@@ -275,9 +460,7 @@ documentation and licensing reconciliation is recorded at the end of this file.
 ### Initial IDE readiness snapshot — 2026-11-09 (historical)
 
 - At this snapshot, the native wxWidgets 3.2 / Scintilla frontend was being built
-  in `rbl-ide/wx-ui/`; the existing Rust/egui Cargo frontend remained present as
-  rollback/reference. The wx application now serves as the primary launcher/
-  install target. It includes
+  in `rbl-ide/wx-ui/` as the sole desktop frontend. It includes
   the full toolchain task menu (Run, Build, Check, ASM, Tests, Benchmarks,
   Doctor), asynchronous Rust worker supervision, interactive stdin/EOF/cancel,
   32-tab and 16/64 MiB document limits, UTF-8/UTF-16 LE/BE open/save, external
@@ -335,7 +518,7 @@ documentation and licensing reconciliation is recorded at the end of this file.
   malformed encoding; 16 MiB and aggregate 64 MiB boundary tests; Find in
   Files cancellation/large-result responsiveness; settings migration and
   persistence; active-process peak memory and aggregate process-tree profiling.
-  The existing egui resource report is not evidence for wx memory. The 512 MiB
+  The older resource measurements are not evidence for wx memory. The 512 MiB
   whole-process-tree target remains unproven. The wx frontend remains a
   candidate and is not accepted as the default application.
 - No commit, push, tag or release was made.
@@ -358,11 +541,6 @@ documentation and licensing reconciliation is recorded at the end of this file.
   captured as a real visual reference. The wx window was captured and reviewed
   after the final icon/theme pass. At this 2026-11-09 snapshot the wx frontend
   was still a candidate; no commit/tag/push/release.
-- Legacy egui snapshot only: Project-tree panel was bounded-resizable (190–360 egui points, 245 default)
-  with a visible separator. Output now sits above the bottom-most status strip.
-  The reported ~30 px editor strip is consistent with the reserved 18-point RBL
-  fold gutter when line numbers are disabled; it is not a second top-level panel.
-  Its exact on-screen position still requires GUI confirmation.
 - Windows child processes now start suspended, enter their Job Object, and only
   then resume. The immediate-descendant regression passed five consecutive
   Windows GNU runs; the test no longer relies on a timing delay.
@@ -422,10 +600,9 @@ documentation and licensing reconciliation is recorded at the end of this file.
   measurements and a final cross-platform audit remain open.
   See `docs/ru/explanation/ide-engineering-audit.md` and
   `docs/eng/explanation/ide-engineering-audit.md` for readiness criteria.
-- Architecture research compared egui panel ordering/resizing with Zed's
-  DisplayMap and Helix's rope/transaction/view separation; Lapce was reviewed as
-  another native Rust editor reference. A full source/display map is required
-  for editing inside collapsed regions, so the current bounded TextEdit
+- Architecture research reviewed native editor display-map designs (Zed's
+  DisplayMap and Helix's rope/transaction/view separation). A full source/display
+  map is required for editing inside collapsed regions, so the bounded editor
   integration was retained instead of adding an unproven heavyweight editor
   stack. This is an explicit remaining editor limitation, not a claim of
   PyCharm-equivalent folding.
@@ -494,11 +671,8 @@ documentation and licensing reconciliation is recorded at the end of this file.
 
 The primary `rbl-ide/wx-ui/` frontend uses C++20, wxWidgets 3.2.11,
 `wxStyledTextCtrl`/Scintilla and the Rust `rbl-studio-worker`. The top-level
-CMD/VBS/SH launchers and user-scope Windows/Linux installers select wx by
-default. The older Cargo/egui frontend source remains in the repository;
-`RBL_STUDIO_ALLOW_LEGACY=1` permits fallback to a separately built executable
-from a developer checkout when wx is unavailable, but it is not included in the
-wx installer payload.
+CMD/VBS/SH launchers and user-scope Windows/Linux installers select wx; no other
+frontend executable is built or shipped.
 At this 2026-11-10 checkpoint, the wx application had not yet met stable product
 release acceptance. This wording describes IDE acceptance, not the GitHub
 pre-release publication; the published pre-release does not close GUI,
@@ -607,8 +781,7 @@ Latest completed checks in this follow-up:
   CMake target and CTest passed 1/1. `cargo fmt --check` passed and `cargo test`
   passed 109 main-crate plus 26 worker tests in the focused verification run.
 - Top-level CMD/VBS/SH launchers and user-scope installers now select the wx GUI
-  and adjacent worker by default; the Rust/egui source remains as a legacy
-  reference and is not included in the wx installer. Launcher/install/uninstall static review
+  and adjacent worker; no other frontend executable is built or shipped. Launcher/install/uninstall static review
   corrected relative build-pointer resolution, registry rollback/ownership,
   manifest path validation and Linux MIME restoration. Isolated Linux
   registered/no-register and Windows `-NoRegister` acceptance results are
@@ -660,9 +833,8 @@ Latest completed checks in this follow-up:
   remains best-effort. The isolated Ubuntu installer acceptance below exercises
   XDG-root persistence, symlink refusal and rollback under injected failure.
 - RU/EN IDE guides, top-level READMEs, native wx README, engineering audit and
-  resource report now describe wx as the primary launcher/install frontend,
-  identify egui as a source-only legacy reference, and keep historical egui
-  measurements separate. At that checkpoint, docs checker: 67 Markdown files, 481 relative
+  resource report now describe wx as the sole frontend and keep older
+  measurements historical. At that checkpoint, docs checker: 67 Markdown files, 481 relative
   links, 0 missing targets, 0 bad fragments; EN/RU paired headings all match.
 - Python 3.9 grammar probe now covers 59/59 files, including the new Linux
   launcher regression test and the strengthened resource-acceptance harness.
@@ -1043,14 +1215,14 @@ unavailable live multi-monitor DPI acceptance, and the still-unpassed current-RC
   not rerun compilation.
 - README, examples index, EN/RU roadmaps and release notes now use the 53/121/
   114/7 inventory. Release notes identify C++20/wxWidgets + Scintilla and the
-  Rust worker as the primary IDE; the egui application is legacy fallback.
+  Rust worker as the only desktop frontend.
 - POSIX existing-target Save now fails closed if RENAME_EXCHANGE is unavailable;
   the unconditional renameat fallback is removed. First-time saves still use
   exclusive linkat. Windows retains a path-based ReplaceFileW leaf race and a
   LOW orphan-temp cleanup edge; these are not described as solved.
-- The first-pass Rust inventory incorrectly counted optional legacy egui graph
-  dependencies as worker imports; this was corrected in the second-pass addendum
-  below. Active default-feature worker closure is 24 Windows / 26 Linux / 28 union.
+- The first-pass Rust inventory incorrectly counted GUI-only dependencies as
+  worker imports; this was corrected in the second-pass addendum below. Active
+  default-feature worker closure is 24 Windows / 26 Linux / 28 union.
   Per-crate license/notice texts and
   RUST_DEPENDENCY_NOTICES.md are included in the build payload by both platform
   build scripts, and installers require the Rust notice. The closure includes
@@ -1073,16 +1245,14 @@ unavailable live multi-monitor DPI acceptance, and the still-unpassed current-RC
 ## Second-pass external documentation and licensing audit - 2026-11-10 19:45
 
 - The first-pass Rust license audit contained a material scope error: it used
-  Cargo metadata edges from the root package and counted optional legacy egui
-  dependencies as if they were part of the worker. The root Cargo.toml now gates
-  eframe/rfd behind the opt-in legacy-egui feature, marks the old rbl-studio bin
-  as requiring that feature, and declares rbl-studio-worker explicitly. The
-  default-feature cargo tree now reports 24 Windows GNU crates and 26 Linux
-  x86-64 crates (28 unique), with no eframe/rfd graph in the worker closure.
-- The unused errno license directory was moved out of the worker license payload
-  into licenses/Legacy-Egui; the runtime worker license directory now corresponds
-  to the 28 active crate inventory. The legacy-egui feature is not distributed
-  by the wx installer and needs its own inventory if it is ever packaged.
+  Cargo metadata edges from the root package and counted GUI-only dependencies as
+  if they were part of the worker. Cargo.toml now declares `rbl-studio-worker`
+  as the only binary; no GUI target or GUI-only dependency feature remains. The
+  default-feature cargo tree reports 24 Windows GNU crates and 26 Linux x86-64
+  crates (28 unique).
+- The unused errno license directory was removed from the worker license
+  payload; the runtime worker license directory corresponds to the 28 active
+  crate inventory.
 - The Rust corresponding-source bundle was rebuilt to include worker/shared
   Rust source files, Cargo.toml, Cargo.lock, repository LICENSE, the 28 active
   exact crate source archives and the inventory snapshot. Archive:
@@ -1568,7 +1738,6 @@ The IDE source tree is now consolidated under `rbl-ide/`:
 
 - `rbl-ide/wx-ui/` — C++20/wxWidgets/Scintilla frontend.
 - `rbl-ide/worker/` — Rust NDJSON worker and shared process/settings modules.
-- `rbl-ide/legacy-egui/` — retained legacy frontend; its process/settings modules explicitly reuse the worker sources.
 
 `Cargo.toml`, Rust module paths, CMake build scripts, source-bundle tooling, test fixtures, benchmarks, README/docs and launch/install scripts were updated. A dedicated `tests/test_ide_source_layout.py` protects the new canonical paths. The current Rust corresponding-source archive was rebuilt and verified for Windows GNU and Linux targets: 28 licensed crates, 35 checksum records; `build/source-material/RBL-0.8.0-Rust-Worker-Source-Materials-20261112-python-no-bytecode-r3.tar.zst`, 8,280,345 bytes, SHA-256 `7f814086a67a007b5fcbf7d871ae45a5fb990f644d884215eaf00ce6541d393f`.
 

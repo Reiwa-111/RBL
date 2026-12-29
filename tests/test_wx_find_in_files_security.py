@@ -52,6 +52,13 @@ class FindInFilesPosixSecurityTests(unittest.TestCase):
         self.assertIn("results.truncated ? \" — scan limit reached; results may be incomplete\"", self.source)
         self.assertNotIn("results.truncated = true;", function[function.index("const auto record_skipped_path"):function.index("#ifdef _WIN32\n            WinDirectoryChainGuard")])
 
+    def test_cancelled_file_partial_line_is_not_reported(self):
+        function = self.function
+        inspect_call = function.index("inspect_line();", function.index("results.hits.resize(hits_before_file)"))
+        condition_start = function.rindex("if (!has_nul", 0, inspect_call)
+        condition = function[condition_start:inspect_call]
+        self.assertIn("!search_cancel_.load(std::memory_order_relaxed)", condition)
+
     @unittest.skipUnless(os.name == "posix", "POSIX directory descriptor semantics")
     def test_pinned_directory_fd_survives_parent_symlink_swap(self):
         with tempfile.TemporaryDirectory() as temporary:

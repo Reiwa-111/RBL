@@ -50,6 +50,8 @@ static void json_escape(const char *s) {
     }
 }
 
+static char rid[32] = "0";
+
 int main(void) {
     char input[65536];
     while (fgets(input, sizeof(input), stdin)) {
@@ -57,9 +59,16 @@ int main(void) {
             puts("{\"event\":\"ready\"}");
             fflush(stdout);
         } else if (strstr(input, "\"command\":\"start\"")) {
-            puts("{\"event\":\"started\",\"label\":\"Synthetic diagnostics\"}");
+            const char *idp = strstr(input, "\"request_id\":");
+            if (idp) {
+                idp += strlen("\"request_id\":");
+                size_t n = 0;
+                while ((*idp >= '0' && *idp <= '9') && n < sizeof(rid) - 1) rid[n++] = *idp++;
+                rid[n] = 0;
+            }
+            printf("{\"event\":\"started\",\"request_id\":%s,\"label\":\"Synthetic diagnostics\"}\n", rid);
             if (getenv("RBL_DIAGNOSTICS_EXIT_WITHOUT_FINISHED")) {
-                fputs("{\"event\":\"output\",\"stderr\":true,\"text\":\"C:\\\\synthetic\\\\crash.rbl:7:3: error: final line without newline\"}\n", stdout);
+                fprintf(stdout, "{\"event\":\"output\",\"request_id\":%s,\"stderr\":true,\"text\":\"C:\\\\synthetic\\\\crash.rbl:7:3: error: final line without newline\"}\n", rid);
                 fflush(stdout);
                 return 23;
             }
@@ -72,12 +81,12 @@ int main(void) {
                 }
                 Sleep(1500);
             }
-            fputs("{\"event\":\"output\",\"stderr\":false,\"text\":\"C:\\\\synthetic\\\\stdout.rbl:99:1: error: stdout must not become a diagnostic\\n\"}\n", stdout);
-            fputs("{\"event\":\"output\",\"stderr\":false,\"text\":\"", stdout);
+            fprintf(stdout, "{\"event\":\"output\",\"request_id\":%s,\"stderr\":false,\"text\":\"C:\\\\synthetic\\\\stdout.rbl:99:1: error: stdout must not become a diagnostic\\n\"}\n", rid);
+            fprintf(stdout, "{\"event\":\"output\",\"request_id\":%s,\"stderr\":false,\"text\":\"", rid);
             for (int i = 0; i < 70000; ++i) putchar('X');
             fputs("\\n\"}\n", stdout);
             for (int batch = 0; batch < 5; ++batch) {
-                fputs("{\"event\":\"output\",\"stderr\":true,\"text\":\"", stdout);
+                fprintf(stdout, "{\"event\":\"output\",\"request_id\":%s,\"stderr\":true,\"text\":\"", rid);
                 const int first = 10500 - batch * 2100;
                 for (int i = first; i > first - 2100; --i) {
                     char diagnostic[192];
@@ -87,7 +96,7 @@ int main(void) {
                 }
                 fputs("\"}\n", stdout);
             }
-            puts("{\"event\":\"finished\",\"exit_code\":1}");
+            printf("{\"event\":\"finished\",\"request_id\":%s,\"exit_code\":1}\n", rid);
             fflush(stdout);
         } else if (strstr(input, "\"command\":\"shutdown\"")) {
             break;
@@ -199,6 +208,7 @@ def main() -> int:
         if built.returncode:
             raise RuntimeError(f"could not build test worker stub with MSVC: {built.stdout}\n{built.stderr}")
     profile = pathlib.Path(tempfile.mkdtemp(prefix="rbl-wx-diagnostics-scale-"))
+    (profile / "ui.ini").write_text("[Setup]\nCompleted=1\n", encoding="utf-8")
     env = os.environ.copy()
     env["RBL_STUDIO_CONFIG_DIR"] = str(profile)
     env["RBL_STUDIO_WORKER"] = str(STUB)
@@ -245,6 +255,7 @@ def main() -> int:
             raise RuntimeError("diagnostic scale responsiveness/resource threshold exceeded")
         print("large diagnostics scale acceptance: PASS")
         stale_profile = pathlib.Path(tempfile.mkdtemp(prefix="rbl-wx-diagnostics-stale-"))
+        (stale_profile / "ui.ini").write_text("[Setup]\nCompleted=1\n", encoding="utf-8")
         stale_env = env.copy()
         stale_env["RBL_STUDIO_CONFIG_DIR"] = str(stale_profile)
         stale_marker = stale_profile / "worker-started.marker"
@@ -285,10 +296,10 @@ def main() -> int:
             if stale_process.poll() is None:
                 subprocess.run(["taskkill", "/PID", str(stale_process.pid), "/T", "/F"],
                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
-            import shutil
             shutil.rmtree(stale_profile, ignore_errors=True)
 
         crash_profile = pathlib.Path(tempfile.mkdtemp(prefix="rbl-wx-diagnostics-worker-exit-"))
+        (crash_profile / "ui.ini").write_text("[Setup]\nCompleted=1\n", encoding="utf-8")
         crash_env = env.copy()
         crash_env["RBL_STUDIO_CONFIG_DIR"] = str(crash_profile)
         crash_env["RBL_DIAGNOSTICS_EXIT_WITHOUT_FINISHED"] = "1"

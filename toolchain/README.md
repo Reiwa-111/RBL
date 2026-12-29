@@ -171,14 +171,14 @@ official release artifact.
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File installer/install_windows.ps1 `
-  -InstallDir build/output/stage/RBLStudio-0.8.1-windows-x86_64 `
-  -Portable -BuildDir build/output/wx-ui-win-0.8.1
+  -InstallDir build/output/stage/RBLStudio-0.8.2-windows-x86_64 `
+  -Portable -BuildDir build/output/wx-ui-win-0.8.2
 ```
 
 ```bash
 bash installer/install_linux.sh \
-  --install-dir "$HOME/rbl-stage/RBLStudio-0.8.1-linux-x86_64" \
-  --portable --build-dir build/output/wx-ui-linux-0.8.1
+  --install-dir "$HOME/rbl-stage/RBLStudio-0.8.2-linux-x86_64" \
+  --portable --build-dir build/output/wx-ui-linux-0.8.2
 ```
 
 The former local archive experiment has been removed. The official release is

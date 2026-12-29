@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -72,6 +73,9 @@ def run_tests() -> int:
     if rc:
         return rc
     rc = subprocess.call([sys.executable, str(ROOT / 'tests' / 'test_build_cache.py')], cwd=ROOT)
+    if rc:
+        return rc
+    rc = subprocess.call([sys.executable, str(ROOT / 'tests' / 'test_benchmark_harness.py')], cwd=ROOT)
     if rc:
         return rc
     rc = subprocess.call([sys.executable, str(ROOT / 'tests' / 'test_cli_new_project.py')], cwd=ROOT)
@@ -181,7 +185,28 @@ def run_bench(args: list[str]) -> int:
 
 
 def run_bench5way(args: list[str]) -> int:
-    """Five-implementation benchmark. Needs Linux/WSL for the syscall ASM baseline."""
+    """Five-implementation benchmark; transparently use configured WSL on Windows."""
+    if os.name == 'nt':
+        settings = rbltool.load_settings()
+        if not rbltool.wsl_available(settings):
+            print(
+                'The five-way benchmark requires Linux/WSL. WSL is not available '
+                f'or distro {rbltool.wsl_distro(settings)!r} is not running.',
+                file=sys.stderr,
+            )
+            return 2
+        print(f"Running five-way benchmark in WSL ({rbltool.wsl_distro(settings)})...", flush=True)
+        command = shlex.join(['python3', 'benchmarks/compare_all.py', *args])
+        previous_stream = os.environ.get('RBL_STREAM_OUTPUT')
+        os.environ['RBL_STREAM_OUTPUT'] = '1'
+        try:
+            rc, _, _ = rbltool.run_wsl(command, settings, cwd=ROOT)
+        finally:
+            if previous_stream is None:
+                os.environ.pop('RBL_STREAM_OUTPUT', None)
+            else:
+                os.environ['RBL_STREAM_OUTPUT'] = previous_stream
+        return rc
     cmd = [sys.executable, str(ROOT / 'benchmarks' / 'compare_all.py'), *args]
     return subprocess.call(cmd, cwd=ROOT)
 
@@ -349,8 +374,8 @@ def main() -> int:
         p.add_argument('source', nargs='?')
     sub.add_parser('test')
     sub.add_parser('bench')
-    p_bench5 = sub.add_parser('bench5way'); p_bench5.add_argument('--reps', type=int, default=10); p_bench5.add_argument('--warmups', type=int, default=2)
-    p_bench3 = sub.add_parser('bench3way', help='Legacy alias for bench5way'); p_bench3.add_argument('--reps', type=int, default=10); p_bench3.add_argument('--warmups', type=int, default=2)
+    p_bench5 = sub.add_parser('bench5way'); p_bench5.add_argument('--reps', type=int, default=10); p_bench5.add_argument('--warmups', type=int, default=2); p_bench5.add_argument('--cpu', type=int, default=None)
+    p_bench3 = sub.add_parser('bench3way', help='Legacy alias for bench5way'); p_bench3.add_argument('--reps', type=int, default=10); p_bench3.add_argument('--warmups', type=int, default=2); p_bench3.add_argument('--cpu', type=int, default=None)
     p_diff = sub.add_parser('diff'); p_diff.add_argument('--a', default='wsl'); p_diff.add_argument('--b', default='native'); p_diff.add_argument('paths', nargs='*')
     p_fmt = sub.add_parser('fmt'); p_fmt.add_argument('source', nargs='?'); p_fmt.add_argument('--check', action='store_true')
     p_docs = sub.add_parser('doc'); p_docs.add_argument('source', nargs='?'); p_docs.add_argument('-o', '--output', default='target/docs.md')
@@ -410,7 +435,10 @@ def main() -> int:
     if args.cmd in {'bench5way', 'bench3way'}:
         if args.cmd == 'bench3way':
             print("rbl bench3way is a legacy alias; use rbl bench5way", file=sys.stderr)
-        return run_bench5way([f'--reps={args.reps}', f'--warmups={args.warmups}'])
+        benchmark_args = [f'--reps={args.reps}', f'--warmups={args.warmups}']
+        if args.cpu is not None:
+            benchmark_args.append(f'--cpu={args.cpu}')
+        return run_bench5way(benchmark_args)
     if args.cmd == 'diff': return run_differential([f'--a={args.a}', f'--b={args.b}', *args.paths])
     if args.cmd == 'fmt': return format_file(resolve_source(args.source, cwd), args.check)
     if args.cmd == 'doc': return generate_docs(resolve_source(args.source, cwd), (cwd / args.output).resolve())

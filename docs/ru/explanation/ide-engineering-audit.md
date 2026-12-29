@@ -1,28 +1,30 @@
-# last verified: v0.8.1 | 2026.11.17 | CURRENT IDE ACCEPTANCE / RELEASE PREPARATION
+# last verified: v0.8.2 | 2026.12.29 | CURRENT IDE ACCEPTANCE / 0.8.2 RELEASE READINESS
 
-# RBL Studio 0.8.1 — инженерный аудит и статус готовности
+# RBL Studio 0.8.2 — инженерный аудит и статус готовности
 
-Дата фиксации: 2026-11-17. Это актуальный инженерный статус, а не разрешение на
+Дата фиксации: 2026-12-29. Это актуальный инженерный статус, а не разрешение на
 публикацию. RBL Studio 0.8.1 опубликован 2026-11-17 как [`v0.8.1`](https://github.com/Reiwa-111/RBL/releases/tag/v0.8.1);
 `v0.8.0-r2` остаётся предыдущим source snapshot версии 0.8.0.
 
-## Текущий статус — 0.8.1
+## Текущий статус — 0.8.2
 
-**RBL Studio 0.8.1: релиз опубликован; зафиксированный объём приёмки завершён.** Основной launcher/install path использует C++20/wxWidgets 3.2 + Scintilla и отдельный Rust worker. Нативный first-run setup/installer wizard реализован. Windows SaveDocument byte-roundtrip acceptance прошёл 27/27; resource smoke на 60/120/300 секундах прошёл с 32 документами и всеми четырьмя типами задач. Пользователь подтвердил успешное завершение двухчасового (7 200 секунд) Windows resource soak. Отмечен PASS по подтверждению пользователя; raw CSV/verdict и финальные хэши GUI/worker в этой рабочей сессии независимо не перепроверялись. Запуск на pristine VM не зафиксирован.
+**RBL Studio 0.8.2 — финальная релизная версия на базе опубликованной 0.8.1, готовая к предусмотренной публикации tagged source tree.** Создание GitHub tag/release — отдельный заключительный шаг, который ещё не выполнен. GUI на wxWidgets 3.2 + Scintilla с отдельным Rust worker — единственный desktop frontend: прежнее Rust-приложение удалено из дерева исходников вместе с Cargo-целью, опциональной feature и GUI-only зависимостями, а launchers не имеют fallback executable. Cargo собирает только `rbl-studio-worker`.
 
-Windows CTest прошёл 15/15, DPI static tests — 12/12, полная RBL regression suite прошла (63/63 direct ASM cases и 63/63 compiler diagnostics), Linux CTest — 14/14, Flatpak payload tests — 6/6. Пользователь подтвердил успешную проверку реального Windows mixed-DPI сценария. Отдельный live multi-monitor тест проверил перемещение окна, сохранение/восстановление floating pane, миграцию layout и восстановление окон из координат за пределами экрана.
+Текущие evidence 0.8.2 в этом рабочем пространстве: Windows CTest 16/16; полный `python rbl.py test` проходит 64/64 прямых regression cases RBL и 63/63 compiler diagnostics; native Windows worker проходит `cargo test` 33/33, включая cross-process LockFileEx, Windows GNU Clippy `-D warnings` проходит; corpus checker проходит 131 исходник (60 примеров и 71 compiler-test исходник; 124 positive, 124 assembled и 7 ожидаемых rejects). Один fixture с расширением `.RBL` намеренно исключён: это обычный текст для IDE project search, а не исходный код языка. wx visual consistency 47/47; DPI static checks 12/12; theme smoke 6/6 по всем шести темам; close probes 6/6 с чистым выходом (idle, saved file, unsaved discard, diagnostics, active task cancel и deferred Find in Files). Поставляемые GUI и worker в `bin/win-x86_64/studio/` пересобраны из текущих исходников 2026-12-29; CMD/VBS launchers проверены на передачу Unicode-пути с пробелами и штатное закрытие GUI с одним worker child. Рабочее дерево 0.8.2 содержит цикл WP-A..I и декабрьские исправления: отбрасывание устаревших кадров worker по `request_id`, исправления reopen и auto-check, очистка Problems на каждую задачу, отмена Find in Files и лимиты stderr, очистка устаревших snapshot-файлов, Whole word/Find Regex/In-selection, тема System, console-native stdin с защищёнными диапазонами вывода, умный тулбар Run/Stop справа, сгруппированная статус-панель 21 DIP, нативные тёмные scrollbars, акцентное подчёркивание активной вкладки, компактный режим, направляющие блоков, переработка High Contrast, исправление обрезания артефактов вкладок и чистое закрытие через `worker_->Detach()`. Быстрые пути компилятора добавляют развёрнутые быстрые циклы, многооператорные быстрые функции, leaf inlining (`int_expr_inlinable`), прямые условные переходы и регистровый проход для горячих локальных переменных цикла.
 
-Linux wxWidgets GUI + Rust worker build и native shell install проверены на Ubuntu 24.04 с системным wxWidgets 3.2.4. Flatpak payload собран и установлен локально; sandbox CLI-команды `version`, `doctor`, `check` и `run` прошли. Интерактивный Flatpak GUI/display/portal acceptance и Flathub publication не заявляются.
+Базовая линия релиза 0.8.1 сохранена в датированных разделах ниже. На ней Windows SaveDocument byte-roundtrip acceptance прошёл 27/27; resource smoke на 60/120/300 секундах прошёл с 32 документами и всеми четырьмя типами задач; пользователь подтвердил успешное завершение двухчасового (7 200 секунд) Windows resource soak (PASS по подтверждению пользователя; raw CSV/verdict и финальные хэши GUI/worker здесь независимо не перепроверялись). Пользователь также подтвердил реальный mixed-DPI сценарий Windows на базе 0.8.1; отдельная live-проверка двух мониторов подтвердила перемещение окна, сохранение floating pane, миграцию layout и восстановление из-за пределов экрана. Linux CTest прошёл 14/14 2026-12-12 (до изменений 13-29 декабря); сборка Linux wxWidgets GUI + Rust worker и native shell install проверены на Ubuntu 24.04 с системным wxWidgets 3.2.4. Flatpak payload tests прошли 6/6, sandbox CLI `version`, `doctor`, `check` и `run` прошли на базе 0.8.1; интерактивный Flatpak GUI/display/portal acceptance и Flathub publication не заявляются.
 
-Модель GitHub release — tagged repository source tree. ZIP/portable archive, binary asset и отдельно собранный corresponding-source archive не являются release deliverables или publication gates. Third-party notices и provenance inventories присутствуют, но этот отчёт не является формальным юридическим разрешением на распространение bundled binaries. Binutils 2.47-4 остаётся отмеченным для CVE-2026-90801 с остаточным риском только в поддерживаемом compiler-generated COFF workflow; Windows `ReplaceFileW` destination-leaf race задокументирован для 0.9; POSIX existing-target save работает fail-closed, если atomic exchange недоступен.
+Решение владельца от 2026-12-29: остаточный риск CVE-2026-90801 закрыт как blocker релиза 0.8.2 в результате принятия остаточного риска строго для поддерживаемого compiler-generated COFF workflow (это не исправление upstream и не подтверждение безопасности произвольного ELF input). Live DPI, soak на 7 200 секунд и Linux CTest после декабрьских изменений отмечены PASS по подтверждению пользователя; сырые артефакты в этом проходе независимо не перепроверялись. Live ENOSPC retry acceptance прошёл на Ubuntu 24.04 побайтно (8 322 байта); pristine-VM run остаётся исключённым как невыполнимый и не отмечен PASS. Keyboard-only Quick Open test прошёл: `tests/wx_gui_quick_open_keyboard.py` проверил Ctrl+P, фокус и фильтр поиска, Down/Up, Enter и Esc на поставляемом Windows GUI.
 
-Датированные checkpoints 0.8.0 ниже сохранены как исторические свидетельства и не заменяют текущий статус 0.8.1. Двухчасовой soak отмечен PASS по подтверждению пользователя. Запуск на pristine VM и интерактивный Flatpak GUI/portal path остаются явно непроверенными.
+Проблемы в реализации worker исправлены и проверены на нативной Windows. Активные snapshot-задачи удерживают shared per-user cross-process lifecycle lock; очистка требует nonblocking exclusive lock и затрагивает только новый префикс `rbl-snapshot-safe-*.rbl`, который не совпадает с фильтром старых worker. Старые `source-*.rbl` snapshots не удаляются, поскольку worker из предыдущих сборок не участвуют в протоколе блокировки. Native Windows worker test harness прошёл 33/33, включая реальный двухпроцессный test конкуренции `LockFileEx`. Для output backpressure worker считает отброшенные кадры и UTF-8 bytes и отправляет одно request-scoped событие `output_truncated` перед `Finished`; GUI отображает эти значения. Нативный Windows stress test подтвердил баланс 2 220 032 доставленных + 59 279 968 учтённых отброшенных байтов для потока 61 500 000 байт; следующая задача доставила весь свой поток. Единый NDJSON test initialize/start/output/stdin/cancel/finished/shutdown/bye прошёл на Windows. Нативный wxWidgets GUI пересобран, installed GUI-worker startup test прошёл. `RBLStudio.cmd` и `RBLStudio.vbs` прошли проверку передачи Unicode-пути с пробелами и штатного закрытия; VBS launcher исправлен — прежний hidden window style скрывал само IDE-окно. CTest прошёл 16/16, `tests/test_wx_worker_lifecycle.py` — 22/22. `tests/wx_gui_output_truncation.py` прошёл на установленной GUI и проверил видимое предупреждение, фильтрацию по request_id, точные счётчики потерь и отсутствие ложного предупреждения для следующей задачи. Pristine-VM acceptance исключён как невыполнимый и не отмечен PASS. SaveDocument теперь копирует UTF-8 bytes непосредственно из owning `GetTextRaw()` Scintilla buffer вместо использования временного `wxString` из `GetText().ToUTF8()`, чей backing buffer мог быть уже уничтожен до копирования. File watching в сборке MSYS2 wxWidgets недоступен (`wx/fs_watcher.h` отсутствует, `wxUSE_FILESYSTEM_WATCHER=0`); поставляемый fallback — пересканирование при сворачивании/раскрытии.
+
+Модель GitHub release — tagged repository source tree. ZIP/portable archive, binary asset и отдельно собранный corresponding-source archive не являются release deliverables или publication gates. Third-party notices и provenance inventories присутствуют, но этот отчёт не является формальным юридическим разрешением на распространение bundled binaries. Binutils 2.47-4 остаётся без upstream-патча; CVE-2026-90801 больше не блокирует 0.8.2 в принятом owner scope (только compiler-generated COFF; это не upstream fix). MSYS2 продолжает перечислять CVE для 2.47-5, а Debian указывает 2.47.50.20261212-1 как unfixed; Windows `ReplaceFileW` destination-leaf race задокументирован для 0.9; POSIX existing-target save работает fail-closed, если atomic exchange недоступен. Датированные checkpoints 0.8.0 ниже сохранены как исторические свидетельства и не заменяют текущий статус 0.8.2.
 
 ## Архитектура
 
 
 - Основной UI реализован на C++20 + wxWidgets 3.2 + `wxStyledTextCtrl`/Scintilla в `rbl-ide/wx-ui/`; отдельный Rust `rbl-studio-worker` запускает backend-задачи.
-- Прежний Rust + `eframe/egui` UI сохранён в `rbl-ide/legacy-egui/app.rs` и `rbl-ide/legacy-egui/editor.rs` как rollback/reference и выбирается только при `RBL_STUDIO_ALLOW_LEGACY=1`.
+- У RBL Studio один desktop frontend. Cargo workspace собирает только `rbl-studio-worker`; альтернативного GUI binary или launcher fallback нет.
 - Python/Tkinter GUI удалён. `tools/rbltool.py` остаётся backend-драйвером компилятора и не отвечает за отображение интерфейса.
 - В Cargo dependency scan ранее не обнаруживались Wry/WebView/CEF/Chromium/Electron/WebKit engine packages. Внешние ссылки могут открываться системным браузером; это не встраивает браузерный движок.
 - IDE поддерживает обычные текстовые файлы независимо от расширения. Компиляторные операции ограничены `.rbl` и дополнительно проверяются на границе backend.
@@ -32,55 +34,9 @@ Linux wxWidgets GUI + Rust worker build и native shell install проверен
 
 ### Начальный snapshot перехода на нативный интерфейс (2026-11-09; исторический)
 
-На этом начальном snapshot wx frontend существовал параллельно Cargo/egui приложению. Сейчас он является основным launcher/install target; прежний Rust/egui UI сохранён для отката и сравнения. wx frontend предоставляет Run/Build/Check/ASM/Tests/Benchmarks/Doctor, потоковый stdin/EOF/cancel, вкладки и проектное дерево, UTF-8/BOM и UTF-16 LE/BE, поиск/замену, Find in Files, список Problems с переходом к позиции, настройки редактора, командную палитру и quick reference. Обход поиска ограничен по числу entries/bytes/results; дерево не следует по symlink. Worker использует ограниченный NDJSON протокол и повторно использует `rbl-ide/worker/process.rs`.
+Этот snapshot фиксирует базовую точку нативного wxWidgets frontend от 2026-11-09, который теперь является единственным launcher/install target. Он предоставляет Run/Build/Check/ASM/Tests/Benchmarks/Doctor, потоковый stdin/EOF/cancel, вкладки и проектное дерево, UTF-8/BOM и UTF-16 LE/BE, поиск/замену, Find in Files, список Problems с переходом к позиции, настройки редактора, командную палитру и quick reference. Обход поиска ограничен по числу entries/bytes/results; дерево не следует по symlink. Worker использует ограниченный NDJSON протокол и повторно использует `rbl-ide/worker/process.rs`.
 
 Начальная проверка на тот момент: Windows UCRT64 и Linux/WSL CMake Release сборки; worker unit tests (20 Windows / 21 Linux), Clippy `-D warnings`, интерактивный smoke `unit_converter.rbl` с двумя `input()` на обеих платформах. Один Windows idle sample: GUI ~30.5 MiB Working Set + worker ~9.8 MiB. Это историческая базовая точка, а не текущая приёмка; актуальные проверки и остаточные gaps приведены ниже. Подробности и команды сборки находятся в [`rbl-ide/wx-ui/README.md`](../../../rbl-ide/wx-ui/README.md).
-
-### Архитектурный обзор legacy egui frontend (исторический)
-
-Компоновка следует модели egui: верхние/нижние панели создаются до боковой панели, а `CentralPanel` — последней. Project использует ограниченную по ширине изменяемую `SidePanel`; docking framework не оправдан текущей схемой «один Project / один Editor / одна Output-панель» и добавил бы зависимости и состояние, не устраняя сами найденные дефекты.
-
-Для редактора сопоставлены [DisplayMap в Zed](https://zed.dev/blog/zed-decoded-rope-sumtree), централизующий folding, wrapping и другие преобразования отображения, и [архитектура Helix](https://github.com/helix-editor/helix/blob/master/docs/architecture.md), разделяющая rope-backed core, selections/transactions/history и view layer. Также изучен [Lapce](https://docs.lapce.dev/) как пример нативного Rust/GPU-редактора. Эти решения показывают, почему полноценное редактируемое сворачивание требует явной карты координат source-to-display, а не временной строки-проекции. RBL Studio пока сохраняет существующий ограниченный текстовый буфер и документную Undo-историю; полная миграция на Rope/DisplayMap — отдельная архитектурная задача, а не безопасный косметический патч. Браузерный движок и тяжёлая editor-зависимость не добавлялись.
-
-## Базовая реализация legacy egui frontend — исторические сведения
-
-| Область | Текущее состояние по исходникам/тестам |
-|---|---|
-| Текстовые документы и вкладки | Реализованы; есть тесты кодировок, BOM, переводов строк и бюджетов |
-| UTF-8 / UTF-16 LE/BE | Реализованы; ANSI и бинарные данные не декодируются автоматически |
-| Большие документы | Виртуализированные окна редактора; лимит файла 16 MiB |
-| Undo/Redo и Replace All | Документная история и отдельный swap для Replace All; тесты границ UTF-8 и истории |
-| `.rbl` compiler gating | Реализован и покрыт тестами |
-| Процессы | Фоновый запуск, ограниченный потоковый вывод, отмена и интерактивный stdin для Run; Windows дочерний процесс создаётся приостановленным и включается в Job Object до выполнения первой инструкции |
-| Project tree/search | Ограниченный фоновый обход, объединение повторных обновлений, отображение ошибок файловой системы и поиск по обнаруженному набору файлов; UX больших реальных деревьев ещё требует приёмки |
-| Геометрия панелей | Project изменяем пользователем в пределах 190–360 egui points (245 по умолчанию); Output ограничен 45% и расположен над нижней строкой состояния; GUI-приёмка всё ещё нужна |
-| Ввод и прокрутка | Enter передаётся как нативное Key event egui; editor обёрнут в двунаправленный ScrollArea и заполняет viewport; same-frame paste при первом фокусе проходит через лимиты |
-| Run stdin | Отдельное поле STDIN с автофокусом; строки передаются в stdin процесса, `print()`/`input(prompt)` сбрасывают stdout, EOF закрывает stdin дочернего процесса; интеграционный тест запускает unit converter с двумя вводами |
-| Gutter и структура кода | Gutter использует фон редактора и разделитель; направляющие RBL и folding используют общие найденные пары блочных скобок; обычный текст использует ограниченные участки отступов |
-| Взаимодействия редактора | Текстовые поля диалогов сохраняют ввод; Save As предотвращает дублирующих владельцев открытого файла; Replace All восстанавливает пересчитанную позицию курсора |
-| Настройки редактора | Сохраняемые настройки подсветки синтаксиса и soft wrap, плюс существующие тема/шрифт/табуляция/номера строк |
-| Native GUI | Реализован; unit/self-test не заменяет ручную приёмку GUI |
-
-## Ресурсы: исторические измерения egui (не относятся к wx)
-
-Точные цифры, hashes, методика и ограничения находятся в [отчёте ресурсов](../../../benchmarks/IDE_RESOURCE_USAGE.md). Краткая сводка существующих принятых измерений:
-
-| Платформа / сценарий | Память IDE | Дополнительные метрики | Статус |
-|---|---:|---|---|
-| Windows idle | Working Set avg 131.7 / peak 131.9 MiB | Private Bytes avg 196.3 MiB; CPU 0.00% при секундном sampling | Измерено |
-| Windows, один 16 MiB TXT | Working Set avg 172.5 / peak 172.8 MiB | Private Bytes avg 235.7 MiB | Измерено |
-| Windows, один 16 MiB RBL | Working Set avg 172.9 / peak 173.2 MiB | Private Bytes avg 236.2 MiB | Измерено |
-| WSL idle | RSS avg/peak 131.3 MiB | VmData avg 274.5 MiB | Измерено |
-| WSL, один 16 MiB TXT | RSS avg/peak 176.8 MiB | VmData avg 322.4 MiB | Измерено |
-| WSL, один 16 MiB RBL | RSS avg/peak 174.6 MiB | VmData avg 321.5 MiB | Измерено |
-| 32 вкладки (32 × 1 MiB документов) | Working Set peak 194.7 MiB | Private Bytes IDE + descendants peak 254.6 MiB; один процесс | Измерено (только память) |
-| Длительное редактирование, Find/Replace/Undo, активная компиляция + дети | — | Нет принятого интерактивного/process-tree профиля | Не измерено |
-
-Секундный sampling может пропустить кратковременные пики. Windows Working Set, Private Bytes, Linux RSS, VmData и PSS — разные метрики. Не складывайте RSS каждого процесса как точный физический footprint при наличии shared pages; для Linux process-tree сравнения предпочтителен PSS, если доступен. Для Windows нужно явно фиксировать IDE и descendants раздельно, а затем суммарную оценку дерева процессов.
-
-Эти цифры относятся только к прежнему egui frontend и не являются доказательством
-для основного wx frontend. Нельзя использовать 64 MiB бюджета редакторских буферов
-как доказательство общего ограничения; приёмка wx описана отдельно ниже.
 
 ## Независимые аудиты
 
@@ -90,18 +46,17 @@ Linux wxWidgets GUI + Rust worker build и native shell install проверен
 
 При интеграции каждый finding должен содержать файл и строки, воспроизводимое доказательство, severity, минимальное исправление и результат повторного теста. Предположения и UX-пожелания не должны маркироваться как подтверждённые дефекты.
 
-## Проверки и критерии завершения
+## Исторический инженерный checklist
 
-Для release readiness требуются:
-
-1. Завершённые независимые аудиты и исправление подтверждённых blocker/high findings.
-2. Проверка текстовых форматов: неизвестные расширения, UTF-8/UTF-16, BOM, LF/CRLF/CR, invalid encoding, NUL/binary rejection, Save/Save As и `.rbl`-only commands.
-3. Проверенная интерактивная GUI автоматизация (или ручной протокол) для tabs, edit, find/replace, undo/redo, save, process output и cancellation.
-4. Ресурсная матрица: idle, обычный документ, 16 MiB, 32 tabs, sustained multi-document editing, mass Replace/Undo, active compiler/tests; IDE, descendants и aggregate memory; average, peak, sample interval, duration, repetitions и CPU.
-5. Полная Windows GNU и Linux/WSL проверка после последнего изменения: fmt, tests, Clippy `-D warnings`, release build, version/self-test, launcher/bootstrap без бинарника, runtime dependencies и реальный GUI startup.
-6. `git diff --check`, документационные ссылки, отсутствие browser engines и устаревших ссылок на удалённый Python GUI.
-
-До выполнения критериев статус остаётся **NOT RELEASE-READY**. Commit, push, tag и публикация требуют отдельного решения владельца проекта.
+Шесть пунктов checklist ниже были сформулированы на раннем этапе аудита в
+ноябре 2026 года, до фиксации окончательного scope 0.8.2 и решений владельца.
+Это исторический контекст аудита, а не актуальные release gates. Старый общий
+вывод **NOT RELEASE-READY** заменён статусом от 2026-12-29 в начале этого
+отчёта и в `RELEASE_MANIFEST.txt`: READY WITH DISCLOSED LIMITATIONS для
+публикации tagged repository source tree. В частности, pristine-VM acceptance
+исключён как невыполнимый; приёмка установки на чистой машине и юридическая
+сертификация не заявляются; публикация требует отдельного разрешения на
+commit/tag/push/release.
 
 ## Связанные документы
 
@@ -112,40 +67,52 @@ Linux wxWidgets GUI + Rust worker build и native shell install проверен
 
 ## Native wxWidgets IDE — основной frontend (с 2026-11-09)
 
-Этот раздел относится к новой реализации `rbl-ide/wx-ui/` на wxWidgets 3.2 и
-`wxStyledTextCtrl`/Scintilla с Rust worker. Предыдущие таблицы ресурсов и
-интерактивные проверки выше относятся к старому egui frontend и не являются
-измерениями или доказательством готовности wx-кандидата.
+Этот раздел относится к реализации `rbl-ide/wx-ui/` на wxWidgets 3.2 и
+`wxStyledTextCtrl`/Scintilla с Rust worker — единственному desktop frontend
+RBL Studio начиная с 0.8.2. Текущий справочник по ресурсам —
+`benchmarks/IDE_RESOURCE_USAGE.md`.
 
-Подтверждено последней проверкой:
+Подтверждено последней проверкой (2026-12-29 для 0.8.2):
 
-- Windows UCRT64/MinGW и Linux/WSL CMake builds прошли.
-- Windows standalone startup прошёл с PATH, содержащим только каталоги Windows;
-  соседний Rust worker запустился и подключился. Windows worker smoke прошёл.
-- Linux/WSL worker: 23/23 теста, Clippy `-D warnings`, `cargo fmt -- --check`,
-  stdin/EOF, output backpressure и shutdown-order integration прошли.
-- Windows GNU worker: 22/22 теста, Clippy `-D warnings`, fmt, stdin/EOF,
-  backpressure и shutdown-order integration прошли.
-- Полный Windows `python rbl.py test` прошёл: 61 direct ASM regression,
-  63 diagnostics, Runtime ABI, SysV call alignment, GC pressure, stdin и
-  streaming проверки.
-- В GUI проверено восстановление после некорректного AUI perspective,
-  отображение Project/editor/Output, создание 32 пустых вкладок и сообщение
-  `Tab limit reached (32)` при дальнейших запросах.
-- В одном post-load измерении с раскрытым project tree GUI использовал около
-  86.9 MiB Working Set, worker — около 10.0 MiB. Активного compiler child не
-  было; это не peak-профиль дерева процессов.
+- Windows UCRT64/MinGW CMake build прошёл; Windows CTest — 16/16.
+- Полный Windows `python rbl.py test` прошёл: 64/64 прямых regression cases RBL
+  и 63/63 compiler diagnostics, а также Runtime ABI, SysV call alignment, GC
+  pressure, stdin и streaming проверки. `tests/check_corpus.py` прошёл 131
+  исходник (124 positive, 124 assembled, 7 ожидаемых rejects; 60 примеров и 71 compiler-test исходник).
+- Native Windows GNU worker `cargo test` прошёл 33/33, включая межпроцессную
+  конкуренцию LockFileEx; Windows GNU Clippy `-D warnings` прошёл без замечаний.
+- wx visual consistency — 47/47, DPI static checks — 12/12, theme smoke — 6/6
+  по RBL Dark, RBL Light, Nord, Monokai, High Contrast и System, close probes —
+  6/6 с чистым выходом (idle, saved file, unsaved discard, diagnostics, active
+  task cancel и deferred Find in Files).
+- Find in Files, навигация по диагностике, console stdin (Enter — строка,
+  Ctrl+D — EOF), защищённые диапазоны вывода, опции Find/Replace (Whole word,
+  Regex, In-selection), миграция настроек, диспетчеризация задач, cancel/stop и
+  file roundtrip проверки проходили в более ранних/текущих логах. Последние
+  проверки installed GUI для запуска worker и отображения output-truncation
+  приведены в release manifest; приёмка ограничена явно перечисленными там
+  сценариями, а не всеми мыслимыми комбинациями взаимодействия.
+- Базовые пункты, записанные ранее: Linux/WSL worker 32/32 тестов и Clippy
+  `-D warnings` прошли 2026-12-12; Linux CTest — 14/14 на 2026-12-12 (до
+  изменений 13-29 декабря); Windows worker 22/22 и Linux worker 23/23 прошли
+  на базе 2026-11-09; одно post-load измерение с раскрытым project tree дало
+  около 86.9 MiB Working Set GUI и 10.0 MiB worker. Это исторические базовые
+  цифры, не текущие peak-профили.
 
-Windows Rust worker suite теперь отдельно прошёл через GNU toolchain (22/22);
-прежняя проблема relink под MSVC-профилем является исторической. Остаточные
-пункты wx-кандидата: визуальные DPI-проверки выше 100%, многочасовой leak test,
-непрерывный compiler/search stress, большие diagnostics, filesystem
-permission/error edge cases и финальное cross-platform check-to-replace TOCTOU
-окно. Бюджет 512 MiB прошёл измеренные нагрузки, включая текущий 200.5 s sample,
-10 000 search results и directory-heavy tree expansion, но не является жёсткой
-allocator quota или доказательством для любого workload. wx frontend теперь
-выбирается основными repository launchers и user-scope installers. Это не
-означает завершения release acceptance. Commit, push, tag и release не выполнялись.
+Текущий набор тестов Windows GNU Rust worker проходит 33/33 на 2026-12-29;
+прежние значения 22/22 Windows и 23/23 Linux являются историческими записями
+базовой линии, а прежняя проблема relink под MSVC-профилем историческая.
+Оставшиеся инженерные ограничения: непрерывный compiler/search stress сверх
+зафиксированных нагрузок, профили больших diagnostics, filesystem
+permission/error edge cases и cross-platform check-to-replace TOCTOU boundary.
+Live mixed-DPI acceptance и resource soak на 7 200 секунд отмечены PASS по
+подтверждению владельца; pristine-VM acceptance исключён как невыполнимый.
+Бюджет 512 MiB прошёл измеренные нагрузки, включая 200.5 s sample, 10 000
+search results и directory-heavy tree expansion, но не является жёсткой
+allocator quota или доказательством для любого workload. Эти ограничения
+раскрыты и не блокируют предусмотренную публикацию source tree. wx frontend
+выбирается основными repository launchers и user-scope installers. Commit,
+push, tag и GitHub publication ещё не выполнялись.
 
 Последний visual pass добавил компактный toolbar с группами File/Run/Tools,
 иконки дерева проекта и Problems/Console/Search, отдельную RBL-иконку,
@@ -169,9 +136,8 @@ GUI также вызван Check; для корректной программ�
 
 ## Дополнительная проверка wx frontend — 2026-11-10
 
-wxWidgets frontend является основным launcher/install path; Cargo/egui frontend
-и его исходники не удалялись и остаются явным legacy fallback. Последние
-изменения wx-кода:
+wxWidgets frontend является единственным launcher/install path и единственным
+desktop frontend в дереве исходников. Последние изменения wx-кода:
 
 - Перед `SetText` режим новых переводов строк Scintilla выбирается по первому
   найденному CRLF/CR/LF исходного файла. Обработчик автоотступа также принимает
@@ -439,8 +405,7 @@ destination-identity compare-and-swap. LOW orphan-temp cleanup edge исправ
 20 exact-version source archives для compiler toolchain и wx/runtime dependency
 closure собраны и signature-verified; upstream hashes и Git source commits
 проверены. Rust worker dependency closure отдельно описан как 28 активных
-default-feature crates; legacy eframe/rfd dependencies включаются только opt-in
-и не входят в worker build. Полный worker source bundle:
+default-feature crates; Cargo workspace собирает только `rbl-studio-worker` и не имеет отдельного GUI dependency graph. Полный worker source bundle:
 `build/source-material/RBL-0.8.0-Rust-Worker-Source-Materials-20261114-release-recheck-r4.tar.zst`
 (8 255 104 bytes; SHA-256 `0ddd19ba6b4c049fcbef95d32462f6f8b9ebf5788a9077f389c5a1c53ec4340c`).
 Оба build scripts копируют его в `source/Rust-worker-source.tar.zst`; оба installers
@@ -472,11 +437,12 @@ compiler-generated COFF objects и не принимает произвольн�
 условие чтения за границами буфера недостижимо. CVE-2026-90801 остаётся unresolved и
 release-blocking; это не заявление об upstream fix.
 
-**Текущий статус: ENGINEERING TESTS PASS / GUI ACCEPTANCE SUBSTANTIAL WITH
-REMAINING GAPS / RELEASE BLOCKED / UNRELEASED.** В ходе этой проверки новый commit, push или tag
-не создавался; существующий tag `v0.8.0` остаётся на HEAD. Публикация релиза не выполнялась.
+**Исторический статус на checkpoint 2026-11-11: ENGINEERING TESTS PASS / GUI
+ACCEPTANCE SUBSTANTIAL WITH REMAINING GAPS / RELEASE BLOCKED.** В ходе той
+проверки новый commit, push или tag не создавался; существующий tag `v0.8.0`
+оставался на HEAD, публикация релиза на тот момент не выполнялась.
 
-## Актуальное состояние приёмки — 2026-11-11
+## Исторический checkpoint приёмки — 2026-11-11
 
 Текущие Windows результаты: SaveDocument 27/27; resource smoke 60/120/300 секунд
 на path-backed `resource-task.rbl`, 32 документа, все четыре task types, штатный

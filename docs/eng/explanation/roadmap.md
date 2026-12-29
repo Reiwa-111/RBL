@@ -1,10 +1,10 @@
-# last verified: v0.8.1 | 2026.11.17 | CURRENT SOURCE TREE AND ROADMAP
+# last verified: v0.8.2 | 2026.12.29 | CURRENT SOURCE TREE AND ROADMAP
 
 ## Purpose and status
 
-This is the authoritative RBL development plan. It separates the implemented 0.8.1 baseline, unfinished engineering work and future proposals. It defines sequencing, dependencies and exit criteria, not calendar promises.
+This is the authoritative RBL development plan. It separates the implemented 0.8.2 baseline, unfinished engineering work and future proposals. It defines sequencing, dependencies and exit criteria, not calendar promises.
 
-**Current source tree:** root VERSION, CLI and bundled compiler binaries report 0.8.1. This roadmap describes the implementation in that source tree and the remaining engineering milestones. GitHub published the full 0.8.0 source snapshot as `v0.8.0-r2` on 2026-11-15. The older `v0.8.0` pre-release placeholder remains untouched. RBL Studio 0.8.1 was published as [`v0.8.1`](https://github.com/Reiwa-111/RBL/releases/tag/v0.8.1) on 2026-11-17; see the release manifest.
+**Current source tree:** root VERSION, CLI and bundled compiler binaries report 0.8.2. This roadmap describes the final 0.8.2 release version and the engineering milestones that follow it. RBL Studio 0.8.2 is based on the published 0.8.1 release and is ready for the defined tagged source-tree publication; the GitHub tag/release is recorded only after it exists. GitHub published the full 0.8.0 source snapshot as `v0.8.0-r2` on 2026-11-15; the older `v0.8.0` pre-release placeholder remains untouched. RBL Studio 0.8.1 was published as [`v0.8.1`](https://github.com/Reiwa-111/RBL/releases/tag/v0.8.1) on 2026-11-17; see the release manifest.
 
 ## Principles
 
@@ -16,11 +16,11 @@ This is the authoritative RBL development plan. It separates the implemented 0.8
 6. **No paper features.** Parsing or a prototype alone is not completion. Require implementation, positive and negative tests, documentation and both-platform checks.
 7. **Release with evidence.** Clean builds, regression, smoke and differential tests, synchronized RU/EN docs and release notes are required.
 
-## Current baseline — RBL 0.8.1
+## Current baseline — RBL 0.8.2
 
-RBL 0.8.1 is a native, single-source-file language/toolchain targeting x86-64 Linux ELF64 and x86-64 Windows PE/COFF. One shared C frontend and code generator emit assembly directly; user RBL source is not translated to C.
+RBL 0.8.2 is a native, single-source-file language/toolchain targeting x86-64 Linux ELF64 and x86-64 Windows PE/COFF. One shared C frontend and code generator emit assembly directly; user RBL source is not translated to C.
 
-The compiler is split into `common.c`, `lexer.c`, `ast.c`, `parser.c`, `sema.c`, `codegen.c` and `driver.c`, with private interfaces in `rblc_internal.h`. Variable, function and string-pool lookup use open-addressed hash indexes. The frontend retains one semantic implementation for both platform targets.
+The compiler is split into `common.c`, `lexer.c`, `ast.c`, `parser.c`, `sema.c`, `codegen.c` and `driver.c`, with private interfaces in `rblc_internal.h`. Variable, function and string-pool lookup use open-addressed hash indexes. The frontend retains one semantic implementation for both platform targets. The integer fast paths add shared noreturn overflow traps, leaf-direct fast-call arguments, direct conditional jumps for fast comparisons, rotated fast loops with `break`/`continue`, multi-statement fast functions, leaf inlining of eligible single-return calls and a hot-local loop register pass; see [optimization](optimization.md) and [`benchmarks/RESULTS.md`](../../../benchmarks/RESULTS.md).
 
 The language includes typed function parameters, recursion, conditionals, loops, `switch`, lists, dictionaries, tuples, record-like structs, strings, f-string interpolation and bounded f-string format specifications. The standard library exposes global built-ins and the `rbl.io`, `rbl.math`, `rbl.string`, `rbl.fs`, `rbl.time` and `rbl.random` namespaces.
 
@@ -36,7 +36,7 @@ The next language/compiler work package is **v0.9.1 — IR specification and ver
 
 ## RBL 0.8.0 — compiler and runtime stabilization
 
-**Goal:** stabilize the compiler/runtime architecture, introduce bounded f-string format specifications and preserve existing language behavior outside that explicit syntax addition. RBL 0.8.1 does not include the source-module system.
+**Goal:** stabilize the compiler/runtime architecture, introduce bounded f-string format specifications and preserve existing language behavior outside that explicit syntax addition. RBL 0.8.2 does not include the source-module system.
 
 ### 0.8.0 — compiler source modularization and lookup performance
 
@@ -71,28 +71,28 @@ The next language/compiler work package is **v0.9.1 — IR specification and ver
 
 **Completion criteria:** the lifetime model of every dynamic string is documented and tested.
 
-**Status: implemented and validated.** Native Windows and WSL suites pass, including fault-injected initial/growing/compacting registry, mark-stack/survivor/replacement-registry allocation failures, rollback/retry, native stack-borrowed roots, explicit-release idempotence, and repeated `input()`/`read_file()` under GC pressure. The current differential run checks 85 selected source cases: 62 successful programs and 11 expected runtime-error programs compare exit code/stdout/stderr, 7 expected-negative fixtures are rejected with matching diagnostics, and 5 with platform/random output must build and exit successfully without output comparison. All 30 diagnostic differential cases pass. The repository contains 123 RBL source files across `examples/` and compiler-test sources in `tests/` (53 examples and 70 test sources; one uppercase `.RBL` IDE fixture is intentionally excluded): 116 expected successful compilations and 7 expected negative cases. All 116 positive sources compile and assemble on both Windows and WSL; all 53 examples pass `check` on both targets. Conservative retention from stale stack words and the absence of a native pinning/root-handle API remain documented limitations.
+**Status: implemented and validated.** Native Windows and WSL suites pass, including fault-injected initial/growing/compacting registry, mark-stack/survivor/replacement-registry allocation failures, rollback/retry, native stack-borrowed roots, explicit-release idempotence, and repeated `input()`/`read_file()` under GC pressure. The differential runner selects 85 source cases: 62 successful programs and 11 expected runtime-error programs compare exit code/stdout/stderr, 7 expected-negative fixtures are rejected with matching diagnostics, and 5 with platform/random output must build and exit successfully without output comparison. All 30 diagnostic differential cases pass. The current Windows 0.8.2 corpus check covers 131 RBL source files (60 examples and 71 compiler-test sources; one uppercase `.RBL` IDE-search fixture is intentionally excluded): 124 expected successful compilations and 7 expected negative cases; all 124 positive sources compile and assemble on the Windows path. The current 0.8.2 Linux/WSL corpus rerun remains separate from the earlier baseline evidence. Conservative retention from stale stack words and the absence of a native pinning/root-handle API remain documented limitations.
 
 ### 0.8.0 work package - f-string format specifications
 
-**Status: implemented and validated.** The syntax reference defines `[[fill]align][width][.precision][type]`, width 0..1,000,000 code points, precision 0..17, integer bases, float conversion types, `s` conversion, defaults and runtime incompatibilities. Parser diagnostics cover malformed specifications, explicit dynamic/nested-spec rejection at the beginning or after width, and limits; the shared runtime formatter uses fixed conversion formats and managed RBL string allocation. Direct regression covers bases including the signed 64-bit minimum, precision through 17 digits, width through 1,000,000, alignment, fill (including `<`, `>` and `^` as fill characters), Unicode width and explicit zero fill; the GC stress case exercises repeated formatting allocations. All 63 direct regression cases and 63 diagnostic cases pass, and the f-string case produces identical output on WSL/Linux and native Windows.
+**Status: implemented and validated.** The syntax reference defines `[[fill]align][width][.precision][type]`, width 0..1,000,000 code points, precision 0..17, integer bases, float conversion types, `s` conversion, defaults and runtime incompatibilities. Parser diagnostics cover malformed specifications, explicit dynamic/nested-spec rejection at the beginning or after width, and limits; the shared runtime formatter uses fixed conversion formats and managed RBL string allocation. Direct regression covers bases including the signed 64-bit minimum, precision through 17 digits, width through 1,000,000, alignment, fill (including `<`, `>` and `^` as fill characters), Unicode width and explicit zero fill; the GC stress case exercises repeated formatting allocations. All 64 direct regression cases and 63 diagnostic cases pass, and the f-string case produces identical output on WSL/Linux and native Windows.
 
 **0.8 completion state:** the modular compiler, versioned ABI, documented string lifetime model, bounded f-string format specs and cross-platform verification criteria are implemented. Remaining limitations are listed in the language reference and manifest.
 
 ### Historical 0.8.0 compiler/runtime checklist
 
-This historical checklist records the compiler/runtime implementation state of RBL 0.8.0. The complete 0.8.0 source snapshot was later published as `v0.8.0-r2`; current 0.8.1 desktop and distribution status is recorded in the release manifest.
+This historical checklist records the compiler/runtime implementation state of RBL 0.8.0. The complete 0.8.0 source snapshot was later published as `v0.8.0-r2`; current 0.8.2 desktop and distribution status is recorded in the release manifest.
 
-**Scope clarification:** 6/6 means the compiler/Runtime 0.8.0 work packages and their recorded verification are complete. It does not describe the 0.8.1 desktop product. IDE acceptance and distribution scope are tracked in [`RELEASE_MANIFEST.txt`](../../../RELEASE_MANIFEST.txt); separate corresponding-source archives are not GitHub release deliverables, while third-party obligations for bundled binaries remain applicable.
+**Scope clarification:** 6/6 means the compiler/Runtime 0.8.0 work packages and their recorded verification are complete. It does not describe the 0.8.2 desktop product. IDE acceptance and distribution scope are tracked in [`RELEASE_MANIFEST.txt`](../../../RELEASE_MANIFEST.txt); separate corresponding-source archives are not GitHub release deliverables, while third-party obligations for bundled binaries remain applicable.
 
 1. [x] **Architecture** — modular compiler, private module boundaries, lookup indexes, preserved semantics and reproducible compiler/build measurements.
 2. [x] **Runtime ABI** — versioned descriptor, link/startup compatibility checks, value layout, calling convention and required feature bits.
 3. [x] **Diagnostics** — source positions and excerpts through lexer/parser/semantic/codegen, including UTF-8 and cross-platform parity.
 4. [x] **Memory** — documented dynamic-string/container ownership, deterministic collector OOM rollback/retry, native C borrow limits and repeated I/O under GC pressure.
 5. [x] **F-string formatting** — bounded grammar, parser/runtime agreement, runtime type errors, managed output and boundary/differential coverage.
-6. [x] **Final verification** — 63 direct regression cases pass; all 116 positive sources across the 53-example/70-test inventory compile and assemble, while 7 negative sources are rejected; the 63-scenario diagnostics suite passes; the current 85-case differential run passes with 62 successful-output comparisons, 11 expected-runtime-error comparisons, 7 expected-negative diagnostic comparisons and 5 nondeterministic build/exit comparisons, and all 30 diagnostic differential cases match. Runtime ABI, instrumented Linux Runtime call alignment, cache isolation, deterministic OOM/GC/ownership and repeated I/O-under-GC tests pass. The tracked corpus and documentation validators pass. Runtime, module-isolation and Makefile build benchmarks are recorded with environment and measurement caveats. Fresh source-only compiler/Runtime builds and execution pass in Windows and WSL sandboxes. English/Russian documentation, README, VERSION and the published pre-release manifest are synchronized.
+6. [x] **Final verification** — 64 direct regression cases pass; the current Windows corpus contains 60 examples and 71 compiler-test sources, with 124 positive sources assembled and 7 negative sources rejected; the 63-scenario diagnostics suite passes; the 85-case differential run passes with 62 successful-output comparisons, 11 expected-runtime-error comparisons, 7 expected-negative diagnostic comparisons and 5 nondeterministic build/exit comparisons, and all 30 diagnostic differential cases match. Runtime ABI, instrumented Linux Runtime call alignment, cache isolation, deterministic OOM/GC/ownership and repeated I/O-under-GC tests pass. The tracked corpus and documentation validators pass. Runtime, module-isolation and Makefile build benchmarks are recorded with environment and measurement caveats. Fresh source-only compiler/Runtime builds and execution pass in Windows and WSL sandboxes. English/Russian documentation, README, VERSION and the release-preparation manifest are synchronized.
 
-[`RELEASE_MANIFEST.txt`](../../../RELEASE_MANIFEST.txt) is the current manifest for 0.8.1 release preparation and preserves the history of the published 0.8.0-r2 snapshot and older v0.8.0 placeholder.
+[`RELEASE_MANIFEST.txt`](../../../RELEASE_MANIFEST.txt) is the current release manifest for 0.8.2 and preserves the history of the published 0.8.0-r2 snapshot and older v0.8.0 placeholder.
 
 ## v0.9 — RBL IR, CFG and optimizer
 
@@ -210,4 +210,4 @@ Before implementation, create an RFC and freeze a testable contract:
 
 ## Roadmap governance
 
-This is the single authoritative release roadmap. design.md records principles and links here. A task may move to “done” only after implementation and its exit criteria pass. When priorities change, update both language editions first. Candidate changes may be summarized in the release notes; a publication date is added only when the version is actually published.
+This is the single authoritative release roadmap. design.md records principles and links here. A task may move to “done” only after implementation and its exit criteria pass. When priorities change, update both language editions first. Future-version work may be summarized in the release notes; a publication date is added only when the version is actually published.

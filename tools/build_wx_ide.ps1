@@ -76,9 +76,6 @@ if ($resolvedAssembler -ine $expectedAssembler -or $resolvedLinker -ine $expecte
 }
 $env:RUSTUP_TOOLCHAIN = "stable-x86_64-pc-windows-gnu"
 $env:RUSTUP_HOME = "C:\Rustup"
-& (Join-Path $root "tools/prepare_windows_rust_link.ps1") | Out-Null
-if ($LASTEXITCODE -ne 0) { throw "Windows Rust import-library staging failed ($LASTEXITCODE)" }
-$env:RUSTFLAGS = "-L native=$($root.Replace('\','/'))/build/output/rust-link-libs"
 
 & $cmake -S (Join-Path $root "rbl-ide/wx-ui") -B $buildPath `
     -G "MinGW Makefiles" `

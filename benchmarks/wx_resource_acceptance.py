@@ -49,7 +49,8 @@ WORKER = pathlib.Path(os.environ.get(
     "RBL_STUDIO_WORKER", GUI.with_name("rbl-studio-worker.exe")
 )).resolve()
 ID_RUN_TESTS = 6020
-ID_CLOSE_ALL_TABS = 6036
+ID_CLOSE_ALL_TABS = 6038
+ID_NEW_TEXT = 6043
 ID_RUN = 6005
 ID_CHECK = 6006
 ID_BUILD = 6007
@@ -429,7 +430,7 @@ def main() -> int:
         for _ in range(7):
             result = ctypes.c_size_t()
             if not ctypes.windll.user32.SendMessageTimeoutW(
-                frame, win32con.WM_COMMAND, 6041, 0, 0x0002, 5000, ctypes.byref(result)
+                frame, win32con.WM_COMMAND, ID_NEW_TEXT, 0, 0x0002, 5000, ctypes.byref(result)
             ):
                 raise RuntimeError("New Text command timed out while preparing the 32-tab workload")
             current_editors = editor_hwnds(frame)

@@ -4,7 +4,7 @@ root=pathlib.Path.cwd();build_dir=pathlib.Path(os.environ.get('RBL_STUDIO_GUI_BU
 fixture=pathlib.Path(tempfile.mkdtemp(prefix='gui-search-cancel-',dir=build_dir))
 payload=b'RBL_SEARCH_CANCEL_TEST '+b'x'*(256*1024-24)
 for i in range(512):(fixture/f'file-{i:04d}.txt').write_bytes(payload)
-profile=pathlib.Path(tempfile.mkdtemp());(profile/'ui.ini').write_text('[Workspace]\nRoot='+fixture.as_posix()+'\n')
+profile=pathlib.Path(tempfile.mkdtemp());(profile/'ui.ini').write_text('[Setup]\nCompleted=1\n[Workspace]\nRoot='+fixture.as_posix()+'\n')
 env=os.environ.copy();env['RBL_STUDIO_CONFIG_DIR']=str(profile);env['RBL_STUDIO_WORKER']=str(worker);env['RBL_PYTHON']=__import__('sys').executable
 def frame_for(pid):
  a=[];win32gui.EnumWindows(lambda h,_:a.append(h) if win32gui.IsWindowVisible(h) and win32process.GetWindowThreadProcessId(h)[1]==pid and win32gui.GetWindowText(h)=='RBL Studio' else None,None);return a[0]
@@ -34,14 +34,14 @@ def enter_search(pid,query):
 p=subprocess.Popen([str(exe)],cwd=root,env=env)
 try:
  time.sleep(4);frame=frame_for(p.pid)
- win32gui.PostMessage(frame,win32con.WM_COMMAND,6025,0)
+ win32gui.PostMessage(frame,win32con.WM_COMMAND,6027,0)
  for _ in range(50):
   time.sleep(.1)
   if dialog_for(p.pid):break
  if not enter_search(p.pid,'unlikely_search_token'):raise RuntimeError('initial search did not start')
- time.sleep(.03);win32gui.PostMessage(frame,win32con.WM_COMMAND,6034,0)
+ time.sleep(.03);win32gui.PostMessage(frame,win32con.WM_COMMAND,6036,0)
  time.sleep(3)
- win32gui.PostMessage(frame,win32con.WM_COMMAND,6025,0)
+ win32gui.PostMessage(frame,win32con.WM_COMMAND,6027,0)
  dlg=0;has_edit=False
  for _ in range(100):
   time.sleep(.1);dlg=dialog_for(p.pid)

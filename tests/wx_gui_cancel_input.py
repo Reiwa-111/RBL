@@ -6,6 +6,7 @@ import time
 import shutil
 import ctypes
 import psutil
+import win32api
 import win32con
 import win32gui
 import win32process
@@ -17,9 +18,24 @@ WORKER = pathlib.Path(os.environ.get("RBL_STUDIO_WORKER", BUILD_DIR / "rbl-studi
 SOURCE = BUILD_DIR / "gui-acceptance/cancel-loop.rbl"
 RUN_COMMAND = 6005
 STOP_COMMAND = 6008
-STDIN_ID = 6009
-SEND_ID = 6010
-EOF_ID = 6011
+ES_READONLY = 0x800
+
+
+def output_control(frame):
+    edits = []
+
+    def collect(hwnd, _):
+        if win32gui.GetClassName(hwnd) == "RICHEDIT50W":
+            rect = win32gui.GetWindowRect(hwnd)
+            edits.append((rect[3] - rect[1], hwnd))
+
+    win32gui.EnumChildWindows(frame, collect, None)
+    return max(edits)[1] if edits else 0
+
+
+def console_readonly(hwnd):
+    style = ctypes.windll.user32.GetWindowLongW(hwnd, -16)
+    return (style & ES_READONLY) != 0
 
 
 def status(pid, frame):
@@ -67,6 +83,7 @@ def main():
         encoding="utf-8",
     )
     profile = pathlib.Path(tempfile.mkdtemp(prefix="rbl-wx-cancel-profile-"))
+    (profile / "ui.ini").write_text("[Setup]\nCompleted=1\n", encoding="utf-8")
     env = os.environ.copy()
     env["RBL_STUDIO_CONFIG_DIR"] = str(profile)
     env["RBL_STUDIO_WORKER"] = str(WORKER)
@@ -86,15 +103,9 @@ def main():
         if not frames:
             raise RuntimeError("main frame missing")
         frame = frames[0]
-        controls = {}
-        win32gui.EnumChildWindows(
-            frame,
-            lambda h, _: controls.setdefault(win32gui.GetDlgCtrlID(h), h),
-            None,
-        )
-        for control_id in (STDIN_ID, SEND_ID, EOF_ID):
-            if control_id not in controls:
-                raise RuntimeError(f"stdin control {control_id} missing")
+        output_hwnd = output_control(frame)
+        if not output_hwnd:
+            raise RuntimeError("console output control missing")
 
         def run_and_cancel(iteration):
             before = status(process.pid, frame)[2]
@@ -107,13 +118,17 @@ def main():
                 time.sleep(.05)
             else:
                 raise RuntimeError(f"Run did not start, status={status(process.pid, frame)}")
-            if not all(win32gui.IsWindowEnabled(controls[key]) for key in (STDIN_ID, SEND_ID, EOF_ID)):
-                raise RuntimeError("stdin controls were not enabled for Run")
+            deadline = time.monotonic() + 15
+            while time.monotonic() < deadline and console_readonly(output_hwnd):
+                time.sleep(.05)
+            if console_readonly(output_hwnd):
+                raise RuntimeError("console stdin was not editable for Run")
             win32gui.PostMessage(frame, win32con.WM_COMMAND, STOP_COMMAND, 0)
-            time.sleep(.1)
-            enabled = {key: win32gui.IsWindowEnabled(controls[key]) for key in (STDIN_ID, SEND_ID, EOF_ID)}
-            if any(enabled.values()):
-                raise RuntimeError(f"stdin controls remained enabled after Stop: {enabled}")
+            deadline = time.monotonic() + 5
+            while time.monotonic() < deadline and not console_readonly(output_hwnd):
+                time.sleep(.05)
+            if not console_readonly(output_hwnd):
+                raise RuntimeError("console stdin remained editable after Stop")
             deadline = time.monotonic() + 20
             while time.monotonic() < deadline:
                 current = status(process.pid, frame)[2]

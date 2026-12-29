@@ -1,6 +1,7 @@
 use crate::settings::Settings;
 use crossbeam_channel::{Receiver, Sender};
 use std::{
+    fs::{File, OpenOptions},
     io::Write,
     path::{Path, PathBuf},
     process::{Child, ChildStdin, Command, ExitStatus, Stdio},
@@ -68,28 +69,6 @@ pub struct ProcessStartOptions {
     pub cancel: Arc<AtomicBool>,
 }
 
-#[allow(dead_code)] // The persistent wx worker uses start_with_roots; egui keeps this legacy entry point.
-pub fn start(
-    root: PathBuf,
-    settings: Settings,
-    kind: TaskKind,
-    source_document: SourceDocument,
-    tx: Sender<ProcessEvent>,
-    input_rx: Receiver<ProcessCommand>,
-    cancel: Arc<AtomicBool>,
-) -> Option<JoinHandle<()>> {
-    start_with_roots(ProcessStartOptions {
-        application_root: root.clone(),
-        workspace_root: root,
-        settings,
-        kind,
-        source_document,
-        tx,
-        input_rx,
-        cancel,
-    })
-}
-
 pub fn start_with_roots(options: ProcessStartOptions) -> Option<JoinHandle<()>> {
     let ProcessStartOptions {
         application_root,
@@ -119,12 +98,37 @@ pub fn start_with_roots(options: ProcessStartOptions) -> Option<JoinHandle<()>> 
         return None;
     }
     Some(thread::spawn(move || {
+        let _snapshot_lifecycle_lock = if snapshot.is_some() {
+            let dir = snapshot_directory(&workspace_root, source.as_deref());
+            if let Err(error) = std::fs::create_dir_all(&dir) {
+                let _ = tx.send(ProcessEvent::Output(
+                    true,
+                    format!("Cannot create source snapshot directory: {error}\n"),
+                ));
+                let _ = tx.send(ProcessEvent::Finished(1));
+                return;
+            }
+            match acquire_snapshot_lifecycle_lock(&dir) {
+                Ok(lock) => Some(lock),
+                Err(error) => {
+                    let _ = tx.send(ProcessEvent::Output(
+                        true,
+                        format!("Cannot coordinate source snapshot cleanup: {error}\n"),
+                    ));
+                    let _ = tx.send(ProcessEvent::Finished(1));
+                    return;
+                }
+            }
+        } else {
+            None
+        };
+        // Declare the temporary after the lock so it is dropped (and its
+        // file removed) before the shared lifecycle lock is released.
         let mut temporary = None;
         let actual_source = if let Some(snapshot_text) = snapshot {
             let dir = snapshot_directory(&workspace_root, source.as_deref());
-            let _ = std::fs::create_dir_all(&dir);
             match tempfile::Builder::new()
-                .prefix("source-")
+                .prefix("rbl-snapshot-safe-")
                 .suffix(".rbl")
                 .tempfile_in(&dir)
             {
@@ -325,6 +329,196 @@ fn snapshot_directory(root: &Path, source: Option<&Path>) -> PathBuf {
         .and_then(Path::parent)
         .map(Path::to_path_buf)
         .unwrap_or_else(|| root.join("build").join("ide-check"))
+}
+
+#[cfg(windows)]
+#[repr(C)]
+struct SnapshotLockOverlapped {
+    internal: usize,
+    internal_high: usize,
+    offset: u32,
+    offset_high: u32,
+    event: *mut std::ffi::c_void,
+}
+
+#[cfg(windows)]
+#[link(name = "kernel32")]
+unsafe extern "system" {
+    fn LockFileEx(
+        file: *mut std::ffi::c_void,
+        flags: u32,
+        reserved: u32,
+        bytes_low: u32,
+        bytes_high: u32,
+        overlapped: *mut SnapshotLockOverlapped,
+    ) -> i32;
+    fn UnlockFileEx(
+        file: *mut std::ffi::c_void,
+        reserved: u32,
+        bytes_low: u32,
+        bytes_high: u32,
+        overlapped: *mut SnapshotLockOverlapped,
+    ) -> i32;
+}
+
+struct SnapshotLifecycleLock {
+    file: File,
+    #[cfg(windows)]
+    overlapped: Box<SnapshotLockOverlapped>,
+}
+
+impl SnapshotLifecycleLock {
+    fn shared(file: File) -> std::io::Result<Self> {
+        Self::lock(file, false, false)
+    }
+
+    fn try_exclusive(file: File) -> std::io::Result<Self> {
+        Self::lock(file, true, true)
+    }
+
+    fn lock(file: File, exclusive: bool, nonblocking: bool) -> std::io::Result<Self> {
+        #[cfg(unix)]
+        {
+            use std::os::fd::AsRawFd;
+            let mut operation = if exclusive {
+                libc::LOCK_EX
+            } else {
+                libc::LOCK_SH
+            };
+            if nonblocking {
+                operation |= libc::LOCK_NB;
+            }
+            if unsafe { libc::flock(file.as_raw_fd(), operation) } != 0 {
+                return Err(std::io::Error::last_os_error());
+            }
+            Ok(Self { file })
+        }
+        #[cfg(windows)]
+        {
+            use std::os::windows::io::AsRawHandle;
+            const LOCKFILE_FAIL_IMMEDIATELY: u32 = 0x0000_0001;
+            const LOCKFILE_EXCLUSIVE_LOCK: u32 = 0x0000_0002;
+            let mut flags = 0;
+            if exclusive {
+                flags |= LOCKFILE_EXCLUSIVE_LOCK;
+            }
+            if nonblocking {
+                flags |= LOCKFILE_FAIL_IMMEDIATELY;
+            }
+            let mut overlapped = Box::new(unsafe { std::mem::zeroed() });
+            let result =
+                unsafe { LockFileEx(file.as_raw_handle(), flags, 0, 1, 0, &mut *overlapped) };
+            if result == 0 {
+                return Err(std::io::Error::last_os_error());
+            }
+            Ok(Self { file, overlapped })
+        }
+    }
+}
+
+impl Drop for SnapshotLifecycleLock {
+    fn drop(&mut self) {
+        #[cfg(unix)]
+        {
+            use std::os::fd::AsRawFd;
+            let _ = unsafe { libc::flock(self.file.as_raw_fd(), libc::LOCK_UN) };
+        }
+        #[cfg(windows)]
+        {
+            use std::os::windows::io::AsRawHandle;
+            let _ =
+                unsafe { UnlockFileEx(self.file.as_raw_handle(), 0, 1, 0, &mut *self.overlapped) };
+        }
+    }
+}
+
+fn snapshot_lifecycle_lock_path() -> std::io::Result<PathBuf> {
+    let cache_dir = dirs::cache_dir().ok_or_else(|| {
+        std::io::Error::new(
+            std::io::ErrorKind::NotFound,
+            "the per-user cache directory is unavailable",
+        )
+    })?;
+    let lock_dir = cache_dir.join("ReiwaBatLanguage").join("RBLStudio");
+    std::fs::create_dir_all(&lock_dir)?;
+    Ok(lock_dir.join("snapshot-lifecycle.lock"))
+}
+
+fn open_snapshot_lifecycle_lock(path: &Path) -> std::io::Result<File> {
+    let file = OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .read(true)
+        .write(true)
+        .open(path)?;
+    if file.metadata()?.len() == 0 {
+        file.set_len(1)?;
+    }
+    Ok(file)
+}
+
+fn snapshot_lock_is_contended(error: &std::io::Error) -> bool {
+    #[cfg(windows)]
+    {
+        error.kind() == std::io::ErrorKind::WouldBlock || error.raw_os_error() == Some(33)
+    }
+    #[cfg(not(windows))]
+    {
+        error.kind() == std::io::ErrorKind::WouldBlock
+    }
+}
+
+fn sweep_stale_snapshots_if_unowned(dir: &Path, lock_path: &Path) -> std::io::Result<bool> {
+    let cleanup_file = open_snapshot_lifecycle_lock(lock_path)?;
+    match SnapshotLifecycleLock::try_exclusive(cleanup_file) {
+        Ok(_lock) => {
+            sweep_stale_snapshots(dir);
+            Ok(true)
+        }
+        Err(error) if snapshot_lock_is_contended(&error) => Ok(false),
+        Err(error) => Err(error),
+    }
+}
+
+fn acquire_snapshot_lifecycle_lock(dir: &Path) -> std::io::Result<SnapshotLifecycleLock> {
+    let lock_path = snapshot_lifecycle_lock_path()?;
+    // Cleanup is opportunistic: any active task in any IDE instance holds a
+    // shared lock, so this exclusive attempt safely skips the sweep.
+    let _ = sweep_stale_snapshots_if_unowned(dir, &lock_path)?;
+    let active_file = open_snapshot_lifecycle_lock(&lock_path)?;
+    SnapshotLifecycleLock::shared(active_file)
+}
+
+// Only snapshots created by this lock-aware version use `rbl-snapshot-safe-`.
+// Legacy `source-` files may still belong to an older worker that does not
+// participate in the lifecycle lock, so deliberately leave them untouched.
+fn sweep_stale_snapshots(dir: &Path) {
+    const STALE_AFTER: Duration = Duration::from_secs(300);
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
+            continue;
+        };
+        if !name.starts_with("rbl-snapshot-safe-") || !name.ends_with(".rbl") {
+            continue;
+        }
+        let Ok(metadata) = entry.metadata() else {
+            continue;
+        };
+        if !metadata.is_file() {
+            continue;
+        }
+        let stale = metadata
+            .modified()
+            .ok()
+            .and_then(|modified| modified.elapsed().ok())
+            .is_some_and(|age| age >= STALE_AFTER);
+        if stale {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
 }
 
 fn configure_process_group(_command: &mut Command) {
@@ -737,14 +931,42 @@ mod tests {
     use super::*;
     use std::time::Instant;
 
+    fn start(
+        root: PathBuf,
+        settings: Settings,
+        kind: TaskKind,
+        source_document: SourceDocument,
+        tx: Sender<ProcessEvent>,
+        input_rx: Receiver<ProcessCommand>,
+        cancel: Arc<AtomicBool>,
+    ) -> Option<JoinHandle<()>> {
+        start_with_roots(ProcessStartOptions {
+            application_root: root.clone(),
+            workspace_root: root,
+            settings,
+            kind,
+            source_document,
+            tx,
+            input_rx,
+            cancel,
+        })
+    }
+
     #[test]
     fn app_local_python_runtime_is_preferred_to_path_fallback() {
         let temporary = tempfile::tempdir().unwrap();
         let application_root = temporary.path();
         #[cfg(target_os = "windows")]
-        let bundled = application_root.join("runtime/python/python.exe");
+        let bundled = application_root
+            .join("runtime")
+            .join("python")
+            .join("python.exe");
         #[cfg(not(target_os = "windows"))]
-        let bundled = application_root.join("runtime/python/bin/python3");
+        let bundled = application_root
+            .join("runtime")
+            .join("python")
+            .join("bin")
+            .join("python3");
         std::fs::create_dir_all(bundled.parent().unwrap()).unwrap();
         std::fs::write(&bundled, b"python runtime fixture").unwrap();
         assert_eq!(
@@ -1129,6 +1351,133 @@ mod tests {
     }
 
     #[test]
+    fn stale_sweep_removes_only_old_snapshot_named_files() {
+        use std::time::SystemTime;
+        let dir = tempfile::tempdir().unwrap();
+        let old = SystemTime::now() - Duration::from_secs(3600);
+        let make = |name: &str, modified: SystemTime, is_dir: bool| {
+            let path = dir.path().join(name);
+            if is_dir {
+                std::fs::create_dir(&path).unwrap();
+            } else {
+                std::fs::write(&path, "x").unwrap();
+                let file = std::fs::OpenOptions::new().write(true).open(&path).unwrap();
+                file.set_times(std::fs::FileTimes::new().set_modified(modified))
+                    .unwrap();
+            }
+            path
+        };
+        let stale = make("rbl-snapshot-safe-stale.rbl", old, false);
+        let fresh = make("rbl-snapshot-safe-fresh.rbl", SystemTime::now(), false);
+        let legacy = make("source-stale.rbl", old, false);
+        let other_rbl = make("notes.rbl", old, false);
+        let other_suffix = make("source-stale.txt", old, false);
+        let dir_like = make("rbl-snapshot-safe-dir.rbl", old, true);
+
+        sweep_stale_snapshots(dir.path());
+
+        assert!(!stale.exists(), "stale snapshot must be swept");
+        assert!(fresh.exists(), "fresh snapshot must be kept");
+        assert!(
+            legacy.exists(),
+            "legacy snapshots may belong to older workers"
+        );
+        assert!(other_rbl.exists(), "non-snapshot .rbl must be kept");
+        assert!(other_suffix.exists(), "non-.rbl file must be kept");
+        assert!(dir_like.exists(), "directory must be kept");
+        assert!(
+            !stale
+                .file_name()
+                .unwrap()
+                .to_string_lossy()
+                .starts_with("source-"),
+            "legacy workers must not match the new snapshot prefix"
+        );
+    }
+
+    #[test]
+    fn stale_sweep_respects_active_cross_process_lock() {
+        const LOCK_PATH: &str = "RBL_SNAPSHOT_LOCK_TEST_PATH";
+        const READY_PATH: &str = "RBL_SNAPSHOT_LOCK_TEST_READY";
+        const RELEASE_PATH: &str = "RBL_SNAPSHOT_LOCK_TEST_RELEASE";
+
+        if let (Ok(lock_path), Ok(ready_path), Ok(release_path)) = (
+            std::env::var(LOCK_PATH),
+            std::env::var(READY_PATH),
+            std::env::var(RELEASE_PATH),
+        ) {
+            let _lock = SnapshotLifecycleLock::shared(
+                open_snapshot_lifecycle_lock(Path::new(&lock_path)).unwrap(),
+            )
+            .unwrap();
+            std::fs::write(&ready_path, b"ready").unwrap();
+            let deadline = Instant::now() + Duration::from_secs(10);
+            while !Path::new(&release_path).exists() {
+                assert!(
+                    Instant::now() < deadline,
+                    "parent did not release snapshot lock"
+                );
+                thread::sleep(Duration::from_millis(10));
+            }
+            return;
+        }
+
+        use std::time::SystemTime;
+        let dir = tempfile::tempdir().unwrap();
+        let lock_path = dir.path().join("snapshot-lifecycle.lock");
+        let ready_path = dir.path().join("child-ready");
+        let release_path = dir.path().join("release-child");
+        let active_snapshot = dir.path().join("rbl-snapshot-safe-active.rbl");
+        std::fs::write(&active_snapshot, b"still active").unwrap();
+        let old = SystemTime::now() - Duration::from_secs(3600);
+        std::fs::OpenOptions::new()
+            .write(true)
+            .open(&active_snapshot)
+            .unwrap()
+            .set_times(std::fs::FileTimes::new().set_modified(old))
+            .unwrap();
+
+        let executable = std::env::current_exe().unwrap();
+        let mut child = Command::new(executable)
+            .args([
+                "--exact",
+                "process::tests::stale_sweep_respects_active_cross_process_lock",
+                "--nocapture",
+            ])
+            .env(LOCK_PATH, &lock_path)
+            .env(READY_PATH, &ready_path)
+            .env(RELEASE_PATH, &release_path)
+            .stdout(Stdio::null())
+            .stderr(Stdio::inherit())
+            .spawn()
+            .unwrap();
+
+        let ready_deadline = Instant::now() + Duration::from_secs(10);
+        while !ready_path.exists() && Instant::now() < ready_deadline {
+            if let Some(status) = child.try_wait().unwrap() {
+                panic!("snapshot lock child exited before acquiring lock: {status}");
+            }
+            thread::sleep(Duration::from_millis(10));
+        }
+        assert!(ready_path.exists(), "child did not acquire its shared lock");
+
+        let result = sweep_stale_snapshots_if_unowned(dir.path(), &lock_path);
+        assert!(result.is_ok(), "sweep lock check failed: {result:?}");
+        assert!(!result.unwrap(), "active snapshot must block cleanup");
+        assert!(active_snapshot.exists(), "active snapshot was deleted");
+
+        std::fs::write(&release_path, b"release").unwrap();
+        let status = child.wait().unwrap();
+        assert!(status.success(), "snapshot lock child failed: {status}");
+
+        assert!(sweep_stale_snapshots_if_unowned(dir.path(), &lock_path).unwrap());
+        assert!(
+            !active_snapshot.exists(),
+            "abandoned snapshot should be removed after the process lock is released"
+        );
+    }
+
+    #[test]
     fn unsaved_snapshots_stay_next_to_the_original_for_relative_imports() {
         let root = PathBuf::from("/repo");
         let original = PathBuf::from("/workspace/project/src/main.rbl");
@@ -1337,6 +1686,56 @@ mod tests {
         assert!(
             output.contains("NATIVE_IDE_PROCESS_OK"),
             "process output: {output}"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn failed_snapshot_task_leaves_no_snapshot_files() {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("main.rbl");
+        std::fs::write(&source, "func main() (\n    print(\"saved\")\n)\n").unwrap();
+        let (tx, rx) = crossbeam_channel::unbounded();
+        let cancel = Arc::new(AtomicBool::new(false));
+
+        start(
+            root,
+            Settings::default(),
+            TaskKind::Check,
+            SourceDocument {
+                path: Some(source),
+                is_rbl: true,
+                snapshot: Some("func main( broken\n".into()),
+            },
+            tx,
+            crossbeam_channel::unbounded().1,
+            cancel,
+        );
+
+        let deadline = Instant::now() + Duration::from_secs(30);
+        let mut exit_code = None;
+        while Instant::now() < deadline && exit_code.is_none() {
+            match rx.recv_timeout(Duration::from_millis(100)) {
+                Ok(ProcessEvent::Finished(code)) => exit_code = Some(code),
+                Ok(_) => {}
+                Err(crossbeam_channel::RecvTimeoutError::Timeout) => {}
+                Err(error) => panic!("process event channel closed unexpectedly: {error}"),
+            }
+        }
+
+        assert_ne!(exit_code, Some(0), "broken snapshot must not check clean");
+        let leftovers: Vec<_> = std::fs::read_dir(dir.path())
+            .unwrap()
+            .flatten()
+            .filter(|entry| {
+                let name = entry.file_name().to_string_lossy().into_owned();
+                name.starts_with("source-") && name.ends_with(".rbl")
+            })
+            .collect();
+        assert!(
+            leftovers.is_empty(),
+            "snapshot files leaked after failure: {leftovers:?}"
         );
     }
 

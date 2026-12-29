@@ -56,15 +56,17 @@ class Stats:
     def max(self) -> float:
         return max(self.samples)
 
-def pin_current_process() -> None:
-    if hasattr(os, "sched_setaffinity"):
-        try:
-            cpus = os.sched_getaffinity(0)
-            if cpus:
-                os.sched_setaffinity(0, {min(cpus)})
-                return
-        except OSError:
-            pass
+def pin_current_process(requested: int | None) -> int | None:
+    """Pin only when the caller explicitly requests a logical CPU."""
+    if requested is None:
+        return None
+    if not hasattr(os, "sched_getaffinity") or not hasattr(os, "sched_setaffinity"):
+        raise RuntimeError("--cpu affinity is not supported on this platform")
+    allowed = os.sched_getaffinity(0)
+    if requested not in allowed:
+        raise RuntimeError(f"CPU {requested} is outside the allowed affinity set {sorted(allowed)}")
+    os.sched_setaffinity(0, {requested})
+    return requested
 
 def run_checked(cmd: list[str]) -> float:
     start = time.perf_counter_ns()
@@ -89,7 +91,15 @@ def build_rbl() -> dict[str, Path]:
         rc, out_text, info = rbltool.build(src, {})
         if rc:
             raise RuntimeError(f"RBL build failed for {name}:\n{out_text}")
-        out[name] = ROOT / "build" / src.stem / src.stem
+        if not info:
+            raise RuntimeError(f"RBL build did not report the executable path for {name}")
+        executable = Path(info)
+        if not executable.is_absolute():
+            executable = ROOT / executable
+        executable = executable.resolve()
+        if not executable.is_file():
+            raise RuntimeError(f"RBL build reported a missing executable for {name}: {executable}")
+        out[name] = executable
     return out
 
 def build_pure_asm(tmp: Path) -> dict[str, Path]:
@@ -138,6 +148,8 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--reps", type=int, default=10, help="timed runs per implementation")
     ap.add_argument("--warmups", type=int, default=2, help="warmup runs per implementation")
+    ap.add_argument("--cpu", type=int, default=None,
+                    help="optionally pin the runner and child processes to this allowed logical CPU")
     args = ap.parse_args()
     if args.reps < 1 or args.warmups < 0:
         ap.error("--reps must be >= 1 and --warmups must be >= 0")
@@ -153,10 +165,13 @@ def main() -> int:
         print("  rbl bench        # benchmarks/run_benchmarks.py works on both backends")
         return 2
 
-    pin_current_process()
+    try:
+        pinned_cpu = pin_current_process(args.cpu)
+    except (OSError, RuntimeError) as exc:
+        ap.error(str(exc))
     print("RBL Studio high-resolution five-way benchmark")
     print(f"Python: {platform.python_version()} | OS: {platform.platform()}")
-    print(f"Warmups: {args.warmups} | Timed runs: {args.reps}")
+    print(f"Warmups: {args.warmups} | Timed runs: {args.reps} | CPU affinity: {pinned_cpu if pinned_cpu is not None else 'unchanged'}")
     print("Timer: Python perf_counter_ns around the complete process execution")
     print("RBL path: RBL -> direct x86-64 ASM -> as -> ld")
     print("Pure ASM path: hand-written x86-64 ASM -> as -> ld")

@@ -1,9 +1,9 @@
 # Rust worker — third-party dependency notices
 
-Generated inventory snapshot: RBL Studio 0.8.0 `Cargo.lock`, checked 2026-11-10.
-This file covers the active normal dependency closure of the explicitly selected `rbl-studio-worker` Cargo binary, using default features and the Windows GNU and Linux x86-64 targets. Cargo.toml gates the retained egui application behind the opt-in `legacy-egui` feature; `eframe` and `rfd` are optional and are not compiled or shipped with the wxWidgets worker.
+Generated inventory snapshot: RBL Studio 0.8.2 `Cargo.lock`, checked 2026-12-29.
+This file covers the active normal dependency closure of the explicitly selected `rbl-studio-worker` Cargo binary, using default features and the Windows GNU and Linux x86-64 targets. RBL Studio has one Cargo binary (`rbl-studio-worker`); there is no separate GUI Cargo target or optional GUI dependency graph.
 
-Direct worker dependencies: `anyhow`, `crossbeam-channel`, `dirs`, `serde`, `serde_json`, `tempfile`; Unix additionally uses `libc`. The legacy GUI-only `eframe` and `rfd` dependencies are optional and excluded from the worker build graph unless `--features legacy-egui` is explicitly requested for the separate `rbl-studio` binary.
+Direct worker dependencies: `anyhow`, `crossbeam-channel`, `dirs`, `serde`, `serde_json`, `tempfile`; Unix additionally uses `libc`.
 
 License expressions below are copied from each exact crate package manifest. They are package metadata, not a legal interpretation. The package-specific upstream license/notice files are copied verbatim under the matching subdirectory of `licenses/Rust/`.
 

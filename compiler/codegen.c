@@ -176,17 +176,69 @@ static unsigned long g_label_seq = 0;
     }
 }
 
+static int param_index_of(Function *f,const char *name){for(size_t i=0;i<f->params.len;i++)if(!strcmp(f->params.data[i].name,name))return (int)i;return -1;}
+static bool int_expr_inlinable(ACG*g,Expr*e,Function*f,ExprVec*args){
+    switch(e->kind){
+        case EX_INT: return true;
+        case EX_IDENT:{int pi=param_index_of(f,e->as.ident);return pi>=0?expr_fast_leaf_int(g,args->data[pi]):expr_fast_leaf_int(g,e);}
+        case EX_UNARY: return e->as.unary.op==U_NEG&&int_expr_inlinable(g,e->as.unary.expr,f,args);
+        case EX_BINARY:
+            if(e->as.binary.op==B_ADD||e->as.binary.op==B_SUB||e->as.binary.op==B_MUL||e->as.binary.op==B_DIV||e->as.binary.op==B_MOD)
+                return int_expr_inlinable(g,e->as.binary.left,f,args)&&int_expr_inlinable(g,e->as.binary.right,f,args);
+            return false;
+        default: return false;
+    }
+}
+/* Emit a single-return fast function's body with parameters substituted by
+   the call-site argument expressions (all leaves, so re-evaluation is both
+   side-effect free and cheap). Nested calls are excluded by inlinability. */
+static void emit_int_expr_inline(ACG*g,Expr*e,Function*f,ExprVec*args){
+    FILE*o=g->out;
+    switch(e->kind){
+        case EX_INT:fprintf(o,"    mov rax,%lld\n",(long long)e->as.i);return;
+        case EX_IDENT:{int pi=param_index_of(f,e->as.ident);if(pi>=0)emit_fast_leaf_int(g,args->data[pi],"rax");else emit_int_expr(g,e);return;}
+        case EX_UNARY:
+            emit_int_expr_inline(g,e->as.unary.expr,f,args);
+            fputs("    neg rax\n    jo .L_rbl_int_overflow_trap\n",o);return;
+        case EX_BINARY:{
+            BinaryOp op=e->as.binary.op;
+            emit_int_expr_inline(g,e->as.binary.left,f,args);
+            bool leaf=false;
+            if(e->as.binary.right->kind==EX_IDENT){int pi=param_index_of(f,e->as.binary.right->as.ident);if(pi>=0){fputs("    mov rcx,rax\n",o);emit_fast_leaf_int(g,args->data[pi],"rax");leaf=true;}else if(expr_fast_leaf_int(g,e->as.binary.right)){fputs("    mov rcx,rax\n",o);emit_fast_leaf_int(g,e->as.binary.right,"rax");leaf=true;}}
+            else if(expr_fast_leaf_int(g,e->as.binary.right)){fputs("    mov rcx,rax\n",o);emit_fast_leaf_int(g,e->as.binary.right,"rax");leaf=true;}
+            if(!leaf){fputs("    sub rsp,16\n    mov [rsp],rax\n",o);emit_int_expr_inline(g,e->as.binary.right,f,args);fputs("    mov rcx,[rsp]\n    add rsp,16\n",o);}
+            if(op==B_ADD||op==B_SUB||op==B_MUL){
+                if(op==B_ADD)fputs("    add rcx,rax\n",o);else if(op==B_SUB)fputs("    sub rcx,rax\n",o);else fputs("    imul rcx,rax\n",o);
+                fputs("    jo .L_rbl_int_overflow_trap\n    mov rax,rcx\n",o);
+            }else{
+                unsigned long done=aid(g);
+                fputs("    mov r8,rax\n    mov rax,rcx\n    test r8,r8\n",o);fputs("    jz .L_rbl_int_divzero_trap\n    mov rdx,0x8000000000000000\n    cmp rax,rdx\n",o);fprintf(o,"    jne .L_int_divdo_%lu\n    cmp r8,-1\n    je .L_rbl_int_divov_trap\n.L_int_divdo_%lu:\n",done,done);
+                fputs("    cqo\n    idiv r8\n",o);
+                if(op==B_MOD)fputs("    mov rax,rdx\n",o);
+            }
+            return;
+        }
+        default:fatal_at(e->pos,"internal codegen error: expression is not inlinable into the raw integer path");
+    }
+}
+
  static void emit_fast_call(ACG*g,int fi,ExprVec*args){
-    size_t n=args->len, bytes=align16((int)(n*8));
+    size_t n=args->len;
     /* function_is_fast_int() limits this ABI path to the six SysV integer
        argument registers. Keep a local guard so a future semantic change
        cannot turn a missed eligibility check into an out-of-bounds read. */
     if(n>6) fatal("internal codegen error: fast integer call exceeds six register arguments");
-    if(n)fprintf(g->out,"    sub rsp, %zu\n",bytes);
-    for(size_t i=0;i<n;i++){emit_int_expr(g,args->data[i]);fprintf(g->out,"    mov QWORD PTR [rsp+%zu], rax\n",i*8);}
+    size_t bytes=((n*8+15)/16)*16;
     static const char*regs[]={"rdi","rsi","rdx","rcx","r8","r9"};
-    for(size_t i=0;i<n;i++)fprintf(g->out,"    mov %s, QWORD PTR [rsp+%zu]\n",regs[i],i*8);
-    if(n)fprintf(g->out,"    add rsp, %zu\n",bytes);
+    bool all_leaf=true; for(size_t i=0;i<n;i++) if(!expr_fast_leaf_int(g,args->data[i])){all_leaf=false;break;}
+    if(all_leaf){
+        for(size_t i=0;i<n;i++) emit_fast_leaf_int(g,args->data[i],regs[i]);
+    }else{
+        if(n)fprintf(g->out,"    sub rsp, %zu\n",bytes);
+        for(size_t i=0;i<n;i++){emit_int_expr(g,args->data[i]);fprintf(g->out,"    mov QWORD PTR [rsp+%zu], rax\n",i*8);}
+        for(size_t i=0;i<n;i++)fprintf(g->out,"    mov %s, QWORD PTR [rsp+%zu]\n",regs[i],i*8);
+        if(n)fprintf(g->out,"    add rsp, %zu\n",bytes);
+    }
     fprintf(g->out,"    call fast_fn_%d\n",fi);
 }
 
@@ -197,18 +249,17 @@ static unsigned long g_label_seq = 0;
         case EX_INT:fprintf(o,"    mov rax,%lld\n",(long long)e->as.i);return;
         case EX_IDENT:{int idx=var_find(g->vars,e->as.ident);if(idx<0){fatal_at(e->pos,"internal codegen error: unknown integer variable %s",e->as.ident);}int rk=reg_for_slot(g,idx);if(rk>=0){fprintf(o,"    mov rax,%s\n",reg_name_for_index(rk));return;}if(g->fast_slots)fprintf(o,"    mov rax,QWORD PTR [rbp%d]\n",cur_slot_off(g,idx));else fprintf(o,"    mov rax,QWORD PTR [rbp%d+16]\n",cur_slot_off(g,idx));return;}
         case EX_UNARY:
-            emit_int_expr(g,e->as.unary.expr);if(e->as.unary.op==U_NEG){fprintf(o,"    neg rax\n    jo .L_int_overflow_%lu\n",aid(g));fprintf(o,"    jmp .L_int_done_%lu\n.L_int_overflow_%lu:\n    call rbl_int_overflow\n.L_int_done_%lu:\n",g->label_counter-1,g->label_counter-1,g->label_counter-1);}return;
+            emit_int_expr(g,e->as.unary.expr);if(e->as.unary.op==U_NEG){fputs("    neg rax\n    jo .L_rbl_int_overflow_trap\n",o);}return;
         case EX_BINARY:{
             BinaryOp op=e->as.binary.op;if(op!=B_ADD&&op!=B_SUB&&op!=B_MUL&&op!=B_DIV&&op!=B_MOD){fatal_at(e->pos,"internal codegen error: non-integer binary expression entered the raw integer path");}
-            /* A leaf right operand cannot call anything, so an 8-byte push/pop
-               is safe and avoids extra stack traffic. If it can contain a fast
-               call or an overflow/division helper, reserve 16 bytes to preserve
-               SysV alignment at every nested call site. */
+            /* Downstream convention is rcx=left, rax=right: move the left
+               value to rcx, then a leaf right operand loads straight into rax
+               (no calls, no stack traffic). Otherwise spill the left value in
+               a 16-byte slot to preserve SysV alignment at nested call sites. */
             emit_int_expr(g,e->as.binary.left);
             if(expr_fast_leaf_int(g,e->as.binary.right)){
-                fputs("    push rax\n",o);
-                emit_int_expr(g,e->as.binary.right);
-                fputs("    pop rcx\n",o);
+                fputs("    mov rcx,rax\n",o);
+                emit_fast_leaf_int(g,e->as.binary.right,"rax");
             }else{
                 fputs("    sub rsp,16\n    mov [rsp],rax\n",o);
                 emit_int_expr(g,e->as.binary.right);
@@ -216,18 +267,18 @@ static unsigned long g_label_seq = 0;
             }
             if(op==B_ADD||op==B_SUB||op==B_MUL){
                 if(op==B_ADD)fputs("    add rcx,rax\n",o);else if(op==B_SUB)fputs("    sub rcx,rax\n",o);else fputs("    imul rcx,rax\n",o);
-                unsigned long n=aid(g);fprintf(o,"    jo .L_int_overflow_%lu\n    mov rax,rcx\n    jmp .L_int_done_%lu\n.L_int_overflow_%lu:\n    call rbl_int_overflow\n.L_int_done_%lu:\n",n,n,n,n);
+                fputs("    jo .L_rbl_int_overflow_trap\n    mov rax,rcx\n",o);
             }else{
-                unsigned long nzero=aid(g),nov=aid(g),done=aid(g);
-                fputs("    mov r8,rax\n    mov rax,rcx\n    test r8,r8\n",o);fprintf(o,"    jz .L_int_divzero_%lu\n    mov rdx,0x8000000000000000\n    cmp rax,rdx\n    jne .L_int_divdo_%lu\n    cmp r8,-1\n    je .L_int_divov_%lu\n.L_int_divdo_%lu:\n",nzero,done,nov,done);
+                unsigned long done=aid(g);
+                fputs("    mov r8,rax\n    mov rax,rcx\n    test r8,r8\n",o);fputs("    jz .L_rbl_int_divzero_trap\n    mov rdx,0x8000000000000000\n    cmp rax,rdx\n",o);fprintf(o,"    jne .L_int_divdo_%lu\n    cmp r8,-1\n    je .L_rbl_int_divov_trap\n.L_int_divdo_%lu:\n",done,done);
                 fputs("    cqo\n    idiv r8\n",o);
                 /* idiv leaves the quotient in rax and the remainder in rdx. */
                 if(op==B_MOD){fputs("    mov rax,rdx\n",o);}
-                fprintf(o,"    jmp .L_int_done_%lu\n.L_int_divzero_%lu:\n    call rbl_int_divzero\n    jmp .L_int_done_%lu\n.L_int_divov_%lu:\n    call rbl_int_div_overflow\n.L_int_done_%lu:\n",done,nzero,done,nov,done);
+                /* division by zero / INT64_MIN/-1 trap directly above (noreturn) */
             }
             return;
         }
-        case EX_CALL:{int fi=function_last_index(g->prog,e->as.call.callee);if(fi<0||!function_is_fast_int(g->prog,fi,0))fatal_at(e->pos,"internal codegen error: call is not eligible for the raw integer path");emit_fast_call(g,fi,e->as.call.args);return;}
+        case EX_CALL:{int fi=function_last_index(g->prog,e->as.call.callee);if(fi<0||!function_is_fast_int(g->prog,fi,0))fatal_at(e->pos,"internal codegen error: call is not eligible for the raw integer path");Function *callee=&g->prog->funcs.data[fi];if(callee->body.len==1&&callee->body.data[0]->kind==ST_RETURN&&callee->body.data[0]->as.ret&&int_expr_inlinable(g,callee->body.data[0]->as.ret,callee,e->as.call.args)){emit_int_expr_inline(g,callee->body.data[0]->as.ret,callee,e->as.call.args);return;}emit_fast_call(g,fi,e->as.call.args);return;}
         default:fatal_at(e->pos,"internal codegen error: unsupported raw integer expression");
     }
 }
@@ -269,6 +320,33 @@ static unsigned long g_label_seq = 0;
         }
         default:fatal_at(e->pos,"internal codegen error: unsupported raw boolean expression");
     }
+}
+
+/* Jump directly on a fast comparison instead of materializing 0/1 via setcc
+   and testing it. Only comparisons (optionally under one `not`) are handled;
+   everything else falls back to emit_bool_expr. Fast operands are pure, so
+   skipping evaluation past a taken jump changes no observable behaviour. */
+static bool emit_jump_if_false(ACG*g,Expr*e,const char*label){
+    if(!expr_fast_bool(g,e)) return false;
+    Expr *cmp=e; bool negated=false;
+    if(e->kind==EX_UNARY && e->as.unary.op==U_NOT){ cmp=e->as.unary.expr; negated=true; }
+    if(cmp->kind!=EX_BINARY) return false;
+    const char *cc=NULL;
+    switch(cmp->as.binary.op){
+        case B_EQ: case B_IS: cc=negated?"je":"jne"; break;
+        case B_NE: cc=negated?"jne":"je"; break;
+        case B_LT: cc=negated?"jl":"jge"; break;
+        case B_GT: cc=negated?"jg":"jle"; break;
+        case B_LE: cc=negated?"jle":"jg"; break;
+        case B_GE: cc=negated?"jge":"jl"; break;
+        default: return false;
+    }
+    FILE*o=g->out;
+    if(!emit_fast_leaf_compare(g,cmp->as.binary.left,cmp->as.binary.right)){
+        emit_int_expr(g,cmp->as.binary.left);fputs("    sub rsp,16\n    mov [rsp],rax\n",o);emit_int_expr(g,cmp->as.binary.right);fputs("    mov rcx,[rsp]\n    add rsp,16\n    cmp rcx,rax\n",o);
+    }
+    fprintf(o,"    %s %s\n",cc,label);
+    return true;
 }
 
  static bool is_builtin_name(const char *n){
@@ -432,10 +510,10 @@ static unsigned long g_label_seq = 0;
     }
     if(!strcmp(name,"contains")){
         if(n!=2) fatal_at(e->pos,"'in' expects 2 operands");
-        emit_expr_asm(g,e->as.call.args->data[0]);
-        fputs("    push rax\n    push rdx\n",o);
         emit_expr_asm(g,e->as.call.args->data[1]);
-        fputs("    mov rcx,rdx\n    mov rdx,rax\n    pop rsi\n    pop rdi\n    call rbl_contains\n",o);
+        fputs("    push rax\n    push rdx\n",o);
+        emit_expr_asm(g,e->as.call.args->data[0]);
+        fputs("    mov rdi,rax\n    mov rsi,rdx\n    pop rcx\n    pop rdx\n    call rbl_contains\n",o);
         return;
     }
     if(!strcmp(name,"pow") || !strcmp(name,"floor") || !strcmp(name,"ceil") || !strcmp(name,"round") || !strcmp(name,"sin") || !strcmp(name,"cos") || !strcmp(name,"tan") || !strcmp(name,"log") || !strcmp(name,"exp") || !strcmp(name,"log10") || !strcmp(name,"log2") || !strcmp(name,"trunc") || !strcmp(name,"fmod") || !strcmp(name,"hypot") || !strcmp(name,"sign") || !strcmp(name,"is_nan") || !strcmp(name,"is_inf")){
@@ -567,9 +645,13 @@ static unsigned long g_label_seq = 0;
         case EX_TERNARY:{
             unsigned long lelse=aid(g),lend=aid(g);
             Expr*c=e->as.tern.cond;
-            if(expr_fast_bool(g,c)){emit_bool_expr(g,c);fputs("    test rax,rax\n",o);}
-            else{emit_expr_asm(g,c);fputs("    mov rdi,rax\n    mov rsi,rdx\n    call rbl_expect_bool\n    test rdx,rdx\n",o);}
-            fprintf(o,"    jz .L_tern_else_%lu\n",lelse);
+            char tlbl[64];snprintf(tlbl,sizeof(tlbl),".L_tern_else_%lu",lelse);
+            bool tjumped=expr_fast_bool(g,c)&&emit_jump_if_false(g,c,tlbl);
+            if(!tjumped){
+                if(expr_fast_bool(g,c)){emit_bool_expr(g,c);fputs("    test rax,rax\n",o);}
+                else{emit_expr_asm(g,c);fputs("    mov rdi,rax\n    mov rsi,rdx\n    call rbl_expect_bool\n    test rdx,rdx\n",o);}
+                fprintf(o,"    jz .L_tern_else_%lu\n",lelse);
+            }
             emit_expr_asm(g,e->as.tern.then_expr);
             fprintf(o,"    jmp .L_tern_end_%lu\n.L_tern_else_%lu:\n",lend,lelse);
             emit_expr_asm(g,e->as.tern.else_expr);
@@ -613,9 +695,7 @@ static unsigned long g_label_seq = 0;
         else if(op==B_SUB) fprintf(g->out,"    sub %s,rax\n",dst);
         else fprintf(g->out,"    imul %s,rax\n",dst);
     }
-    unsigned long n=aid(g);
-    fprintf(g->out,"    jo .L_int_overflow_%lu\n",n);
-    fprintf(g->out,"    jmp .L_int_done_%lu\n.L_int_overflow_%lu:\n    call rbl_int_overflow\n.L_int_done_%lu:\n",n,n,n);
+    fprintf(g->out,"    jo .L_rbl_int_overflow_trap\n");
     return true;
 }
 
@@ -626,6 +706,7 @@ static unsigned long g_label_seq = 0;
         case ST_SET:{int i=var_find(g->vars,s->as.assign.name);return i>=0&&g->vars->data[i].type==ST_INT&&expr_fast_int(g,s->as.assign.value);}
         case ST_LET:{int i=var_find(g->vars,s->as.assign.name);return i>=0&&g->vars->data[i].type==ST_INT&&g->vars->data[i].definitely_bound&&expr_fast_int(g,s->as.assign.value);}
         case ST_IF:{if(!expr_fast_bool(g,s->as.ifs.cond))return false;for(size_t i=0;i<s->as.ifs.then_block.len;i++)if(!stmt_fast_int(g,s->as.ifs.then_block.data[i]))return false;for(size_t j=0;j<s->as.ifs.elif_len;j++){if(!expr_fast_bool(g,s->as.ifs.elifs[j].cond))return false;for(size_t i=0;i<s->as.ifs.elifs[j].body.len;i++)if(!stmt_fast_int(g,s->as.ifs.elifs[j].body.data[i]))return false;}if(s->as.ifs.has_else)for(size_t i=0;i<s->as.ifs.else_block.len;i++)if(!stmt_fast_int(g,s->as.ifs.else_block.data[i]))return false;return true;}
+        case ST_BREAK: case ST_CONTINUE: return true;
         default:return false;
     }
 }
@@ -661,7 +742,7 @@ static bool stmt_needs_gc_safepoint(ACG*g,Stmt*s){
 }
 
  static void emit_fast_for(ACG*g,Stmt*s){
-    FILE*o=g->out; Expr*r=s->as.fors.range; int idx=var_find(g->vars,s->as.fors.var); unsigned long loop=aid(g), end=aid(g), noexec=aid(g);
+    FILE*o=g->out; Expr*r=s->as.fors.range; int idx=var_find(g->vars,s->as.fors.var); unsigned long loop=aid(g), end=aid(g), noexec=aid(g), brk=aid(g), cont=aid(g), done=aid(g);
     StaticType old_loop_type = (idx>=0)?g->vars->data[idx].type:ST_UNKNOWN;
     bool old_loop_bound = (idx>=0)?g->vars->data[idx].definitely_bound:false;
     bool loop_reg_ok = idx>=0 && !block_has_nested_for(&s->as.fors.body);
@@ -672,20 +753,22 @@ static bool stmt_needs_gc_safepoint(ACG*g,Stmt*s){
     emit_int_expr(g,r->as.range.start); fputs("    mov [rsp],rax\n",o);
     emit_int_expr(g,r->as.range.end);
     if(r->as.range.inclusive) fputs("    mov [rsp+8],rax\n",o);
-    else { fputs("    sub rax,1\n",o); unsigned long n=aid(g); fprintf(o,"    jo .L_int_overflow_%lu\n",n); fprintf(o,"    jmp .L_int_done_%lu\n.L_int_overflow_%lu:\n    call rbl_int_overflow\n.L_int_done_%lu:\n",n,n,n); fputs("    mov [rsp+8],rax\n",o); }
+    else { fputs("    sub rax,1\n    jo .L_rbl_int_overflow_trap\n    mov [rsp+8],rax\n",o); }
 
     ACG loopg=*g;
     /* block_fast_int proves this body cannot allocate or mutate pointer roots;
        the enclosing for statement already emitted its collection safe point. */
     loopg.suppress_gc_safepoints=true;
+    loopg.break_label=brk; loopg.continue_label=cont;
     loopg.reg_slots[0]=loop_reg_ok?idx:-1;
     int next_reg=1;
-    for(size_t vi=0;vi<g->vars->len && next_reg<2;vi++){
+    for(int pass=0;pass<2&&next_reg<2;pass++) for(size_t vi=0;vi<g->vars->len && next_reg<2;vi++){
         if((int)vi==idx) continue;
         if(g->vars->data[vi].type!=ST_INT || !g->vars->data[vi].definitely_bound) continue;
-        /* Conservative cache, not liveness analysis: a non-empty integer-safe
-           body may touch this local, so reserve the next available register. */
         if(s->as.fors.body.len==0) continue;
+        /* Pass 0 prefers locals the body actually assigns (accumulators);
+           pass 1 falls back to the first eligible local, as before. */
+        if(pass==0){ bool hot=false; for(size_t bi=0;bi<s->as.fors.body.len;bi++) if(stmt_assigns_var(s->as.fors.body.data[bi],(int)vi,g->vars)){hot=true;break;} if(!hot) continue; }
         loopg.reg_slots[next_reg++]=(int)vi;
     }
     while(next_reg<2) loopg.reg_slots[next_reg++]=-1;
@@ -696,9 +779,11 @@ static bool stmt_needs_gc_safepoint(ACG*g,Stmt*s){
 
     fputs("    mov r13,QWORD PTR [rsp+8]\n",o);
     if(loop_reg_ok) fputs("    mov r14,QWORD PTR [rsp]\n",o);
-    fprintf(o,".L_fast_for_%lu:\n",loop);
+    /* Rotated loop: the exit test runs once before the loop and at the bottom
+       after the increment, removing the unconditional back-edge jump. */
     if(loop_reg_ok) fprintf(o,"    cmp r14,r13\n    jg .L_fast_for_end_%lu\n",end);
     else fprintf(o,"    mov rax,QWORD PTR [rsp]\n    cmp rax,r13\n    jg .L_fast_for_end_%lu\n",end);
+    fprintf(o,".L_fast_for_%lu:\n",loop);
 
     if(loop_reg_ok){
         loopg.vars->data[idx].type=ST_INT; loopg.vars->data[idx].definitely_bound=true;
@@ -708,31 +793,37 @@ static bool stmt_needs_gc_safepoint(ACG*g,Stmt*s){
            emitted inside the loop, and GNU as rejects the program with
            "symbol ... is already defined". */
         g->label_counter=loopg.label_counter;
-        fputs("    inc r14\n",o);
     }else{
         fputs("    mov rax,QWORD PTR [rsp]\n",o);
         fprintf(o,"    mov QWORD PTR [rbp%d+16],rax\n    mov QWORD PTR [rbp%d+8],1\n    mov QWORD PTR [rbp%d],1\n",slot_off(idx),slot_off(idx),slot_off(idx));
         loopg.vars->data[idx].type=ST_INT; loopg.vars->data[idx].definitely_bound=true;
         emit_block_asm(&loopg,&s->as.fors.body);
         g->label_counter=loopg.label_counter;
-        fputs("    add QWORD PTR [rsp],1\n",o);
     }
+    fprintf(o,".L_for_cont_%lu:\n",cont);
+    if(loop_reg_ok) fputs("    inc r14\n",o); else fputs("    add QWORD PTR [rsp],1\n",o);
     /* The tagged loop checks its increment through rbl_inc_i64. The fast loop must
        not silently wrap instead. An exclusive range can never overflow here: its
        bound is end-1, so the final increment lands exactly on end. An inclusive
        range can overflow only when the last index reaches INT64_MAX, so the check
        is emitted only when that is reachable - the common loops stay unchecked. */
     if(r->as.range.inclusive && !(r->as.range.end->kind==EX_INT && r->as.range.end->as.i<INT64_MAX)){
-        unsigned long ovf=aid(g);
-        fprintf(o,"    jo .L_int_overflow_%lu\n    jmp .L_int_done_%lu\n.L_int_overflow_%lu:\n    call rbl_int_overflow\n.L_int_done_%lu:\n",ovf,ovf,ovf,ovf);
+        fputs("    jo .L_rbl_int_overflow_trap\n",o);
     }
-    fprintf(o,"    jmp .L_fast_for_%lu\n.L_fast_for_end_%lu:\n",loop,end);
+    if(loop_reg_ok) fprintf(o,"    cmp r14,r13\n    jle .L_fast_for_%lu\n.L_fast_for_end_%lu:\n",loop,end);
+    else fprintf(o,"    mov rax,QWORD PTR [rsp]\n    cmp rax,r13\n    jle .L_fast_for_%lu\n.L_fast_for_end_%lu:\n",loop,end);
 
     /* The loop variable is bound only when at least one iteration executed. */
     if(loop_reg_ok){
         fprintf(o,"    mov rax,QWORD PTR [rsp]\n    cmp rax,QWORD PTR [rsp+8]\n    jg .L_fast_for_noexec_%lu\n",noexec);
         fprintf(o,"    mov rax,QWORD PTR [rsp+8]\n    mov QWORD PTR [rbp%d+16],rax\n    mov QWORD PTR [rbp%d+8],1\n    mov QWORD PTR [rbp%d],1\n.L_fast_for_noexec_%lu:\n",slot_off(idx),slot_off(idx),slot_off(idx),noexec);
     }
+    /* Break exit: the loop variable holds its current value (r14), unlike the
+       normal-exit block above which stores the last iterated value. The
+       normal path jumps over this block to the shared writeback below. */
+    fprintf(o,"    jmp .L_fast_for_done_%lu\n.L_for_end_%lu:\n",done,brk);
+    if(loop_reg_ok) fprintf(o,"    mov QWORD PTR [rbp%d+16],r14\n    mov QWORD PTR [rbp%d+8],1\n    mov QWORD PTR [rbp%d],1\n",slot_off(idx),slot_off(idx),slot_off(idx));
+    fprintf(o,".L_fast_for_done_%lu:\n",done);
     for(int rk=1;rk<2;rk++) if(loopg.reg_slots[rk]>=0)
         fprintf(o,"    mov QWORD PTR [rbp%d+16],%s\n    mov QWORD PTR [rbp%d+8],1\n    mov QWORD PTR [rbp%d],1\n",slot_off(loopg.reg_slots[rk]),reg_name_for_index(rk),slot_off(loopg.reg_slots[rk]),slot_off(loopg.reg_slots[rk]));
     fputs("    add rsp,16\n",o);
@@ -749,7 +840,7 @@ static bool stmt_needs_gc_safepoint(ACG*g,Stmt*s){
         case ST_CONTINUE:if(!g->continue_label)fatal_at(s->pos,"continue outside of a for loop");fprintf(o,"    jmp .L_for_cont_%lu\n",g->continue_label);return;
         case ST_RETURN:if(s->as.ret)emit_expr_asm(g,s->as.ret);else fputs("    xor eax,eax\n    xor edx,edx\n",o);fprintf(o,"    jmp .L_return_%zu\n",g->fi);return;
         case ST_EXPR:emit_expr_asm(g,s->as.expr);return;
-        case ST_IF:{unsigned long end=aid(g),next=aid(g);bool fast=expr_fast_bool(g,s->as.ifs.cond);if(fast)emit_bool_expr(g,s->as.ifs.cond);else{emit_expr_asm(g,s->as.ifs.cond);fputs("    mov rdi,rax\n    mov rsi,rdx\n    call rbl_expect_bool\n",o);}fputs(fast?"    test rax,rax\n":"    test rdx,rdx\n",o);fprintf(o,"    jz .L_if_next_%lu\n",next);emit_block_asm(g,&s->as.ifs.then_block);fprintf(o,"    jmp .L_if_end_%lu\n.L_if_next_%lu:\n",end,next);for(size_t i=0;i<s->as.ifs.elif_len;i++){unsigned long n=aid(g);fast=expr_fast_bool(g,s->as.ifs.elifs[i].cond);if(fast)emit_bool_expr(g,s->as.ifs.elifs[i].cond);else{emit_expr_asm(g,s->as.ifs.elifs[i].cond);fputs("    mov rdi,rax\n    mov rsi,rdx\n    call rbl_expect_bool\n",o);}fputs(fast?"    test rax,rax\n":"    test rdx,rdx\n",o);fprintf(o,"    jz .L_if_next_%lu\n",n);emit_block_asm(g,&s->as.ifs.elifs[i].body);fprintf(o,"    jmp .L_if_end_%lu\n.L_if_next_%lu:\n",end,n);}if(s->as.ifs.has_else)emit_block_asm(g,&s->as.ifs.else_block);fprintf(o,".L_if_end_%lu:\n",end);return;}
+        case ST_IF:{unsigned long end=aid(g),next=aid(g);char lbl[64];snprintf(lbl,sizeof(lbl),".L_if_next_%lu",next);bool fast=expr_fast_bool(g,s->as.ifs.cond);bool jumped=fast&&emit_jump_if_false(g,s->as.ifs.cond,lbl);if(!jumped){if(fast)emit_bool_expr(g,s->as.ifs.cond);else{emit_expr_asm(g,s->as.ifs.cond);fputs("    mov rdi,rax\n    mov rsi,rdx\n    call rbl_expect_bool\n",o);}fputs(fast?"    test rax,rax\n":"    test rdx,rdx\n",o);fprintf(o,"    jz .L_if_next_%lu\n",next);}emit_block_asm(g,&s->as.ifs.then_block);fprintf(o,"    jmp .L_if_end_%lu\n.L_if_next_%lu:\n",end,next);for(size_t i=0;i<s->as.ifs.elif_len;i++){unsigned long n=aid(g);snprintf(lbl,sizeof(lbl),".L_if_next_%lu",n);fast=expr_fast_bool(g,s->as.ifs.elifs[i].cond);jumped=fast&&emit_jump_if_false(g,s->as.ifs.elifs[i].cond,lbl);if(!jumped){if(fast)emit_bool_expr(g,s->as.ifs.elifs[i].cond);else{emit_expr_asm(g,s->as.ifs.elifs[i].cond);fputs("    mov rdi,rax\n    mov rsi,rdx\n    call rbl_expect_bool\n",o);}fputs(fast?"    test rax,rax\n":"    test rdx,rdx\n",o);fprintf(o,"    jz .L_if_next_%lu\n",n);}emit_block_asm(g,&s->as.ifs.elifs[i].body);fprintf(o,"    jmp .L_if_end_%lu\n.L_if_next_%lu:\n",end,n);}if(s->as.ifs.has_else)emit_block_asm(g,&s->as.ifs.else_block);fprintf(o,".L_if_end_%lu:\n",end);return;}
         case ST_FOR:{
             /* Unified condition loop `for (cond)`: there is no loop variable, and
                `range` holds the condition. break/continue use the same labels as
@@ -760,9 +851,13 @@ static bool stmt_needs_gc_safepoint(ACG*g,Stmt*s){
                 g->break_label=end; g->continue_label=cont;
                 fprintf(o,".L_for_%lu:\n",loop);
                 fputs("    call rbl_gc_safepoint\n",o);
-                if(expr_fast_bool(g,c)){emit_bool_expr(g,c);fputs("    test rax,rax\n",o);}
-                else{emit_expr_asm(g,c);fputs("    mov rdi,rax\n    mov rsi,rdx\n    call rbl_expect_bool\n    test rdx,rdx\n",o);}
-                fprintf(o,"    jz .L_for_end_%lu\n",end);
+                char flbl[64];snprintf(flbl,sizeof(flbl),".L_for_end_%lu",end);
+                bool fjumped=expr_fast_bool(g,c)&&emit_jump_if_false(g,c,flbl);
+                if(!fjumped){
+                    if(expr_fast_bool(g,c)){emit_bool_expr(g,c);fputs("    test rax,rax\n",o);}
+                    else{emit_expr_asm(g,c);fputs("    mov rdi,rax\n    mov rsi,rdx\n    call rbl_expect_bool\n    test rdx,rdx\n",o);}
+                    fprintf(o,"    jz .L_for_end_%lu\n",end);
+                }
                 emit_block_asm(g,&s->as.fors.body);
                 fprintf(o,".L_for_cont_%lu:\n    jmp .L_for_%lu\n.L_for_end_%lu:\n",cont,loop,end);
                 g->break_label=prev_b; g->continue_label=prev_c;
@@ -789,7 +884,10 @@ static bool stmt_needs_gc_safepoint(ACG*g,Stmt*s){
                 fprintf(o,".L_for_end_%lu\n",end);
                 fputs("    mov rdi,[rsp+8]\n    mov rsi,[rsp+16]\n    mov rdx,[rsp]\n    call rbl_list_get\n",o);
                 emit_store_slot(o,idx);
+                StaticType old_loop_type=ST_UNKNOWN; bool old_loop_bound=false;
+                if(idx>=0){old_loop_type=g->vars->data[idx].type; old_loop_bound=g->vars->data[idx].definitely_bound; g->vars->data[idx].type=ST_UNKNOWN; g->vars->data[idx].definitely_bound=false;}
                 emit_block_asm(g,&s->as.fors.body);
+                if(idx>=0){g->vars->data[idx].type=old_loop_type; g->vars->data[idx].definitely_bound=old_loop_bound;}
                 fprintf(o,".L_for_cont_%lu:\n",cont);
                 fputs("    mov rax,[rsp]\n    inc rax\n    mov [rsp],rax\n",o);
                 fprintf(o,"    jmp .L_for_%lu\n.L_for_end_%lu:\n    add rsp,32\n",loop,end);
@@ -831,7 +929,7 @@ static bool stmt_needs_gc_safepoint(ACG*g,Stmt*s){
     if(!target_windows())fprintf(o,"\n.type fast_fn_%zu,@function",fi);
     fprintf(o,"\nfast_fn_%zu:\n    push rbp\n    mov rbp,rsp\n",fi);if(frame)fprintf(o,"    sub rsp,%d\n",frame);
     static const char*regs[]={"rdi","rsi","rdx","rcx","r8","r9"};for(size_t i=0;i<f->params.len;i++){int idx=var_find(&vars,f->params.data[i].name);fprintf(o,"    mov QWORD PTR [rbp%d],%s\n",fast_slot_off(idx),regs[i]);}
-    ACG g={0}; g.out=o; g.prog=p; g.fn=f; g.vars=&vars; g.pool=pool; g.fi=fi; g.label_counter=g_label_seq; g.fast_slots=true; g.reg_slots[0]=g.reg_slots[1]=g.reg_slots[2]=-1;emit_int_expr(&g,f->body.data[0]->as.ret);g_label_seq=g.label_counter+1;fputs("    leave\n    ret\n",o);varvec_free(&vars);
+    ACG g={0}; g.out=o; g.prog=p; g.fn=f; g.vars=&vars; g.pool=pool; g.fi=fi; g.label_counter=g_label_seq; g.fast_slots=true; g.reg_slots[0]=g.reg_slots[1]=g.reg_slots[2]=-1;for(size_t i=0;i+1<f->body.len;i++){Stmt*st=f->body.data[i];int sidx=var_find(&vars,st->as.assign.name);emit_int_expr(&g,st->as.assign.value);fprintf(o,"    mov QWORD PTR [rbp%d],rax\n",fast_slot_off(sidx));}emit_int_expr(&g,f->body.data[f->body.len-1]->as.ret);g_label_seq=g.label_counter+1;fputs("    leave\n    ret\n",o);varvec_free(&vars);
 }
 
 static void emit_source_comment(FILE *o,const char *source){
@@ -854,6 +952,9 @@ static void emit_source_comment(FILE *o,const char *source){
     fputs(".extern " RBL_STRINGIFY(RBL_RUNTIME_ABI_CHECK_SYMBOL) "\n",o);
     for(size_t i=0;i<p->funcs.len;i++)emit_function_asm(o,p,i,&pool);
     for(size_t i=0;i<p->funcs.len;i++)if(function_is_fast_int(p,(int)i,0))emit_fast_function_asm(o,p,i,&pool);
+    /* Shared noreturn traps: runtime overflow/division errors exit the process,
+       so a taken conditional jump never falls through here. */
+    fputs(".L_rbl_int_overflow_trap:\n    call rbl_int_overflow\n    ud2\n.L_rbl_int_divzero_trap:\n    call rbl_int_divzero\n    ud2\n.L_rbl_int_divov_trap:\n    call rbl_int_div_overflow\n    ud2\n",o);
     if(target_windows()){
         /* The C runtime enters main with the Microsoft x64 convention: 16-byte
            stack alignment, 32 bytes of shadow space, and no return to the CRT

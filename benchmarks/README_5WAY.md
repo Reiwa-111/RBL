@@ -1,4 +1,4 @@
-# last verified: v0.8.0 | 2026.11.09 | FIVE-WAY BENCHMARK
+# last verified: v0.8.2 | 2026.12.29 | FIVE-WAY BENCHMARK
 
 ## Five-implementation performance benchmark
 
@@ -24,7 +24,7 @@ Or through the project CLI:
 python3 rbl.py bench5way --warmups 2 --reps 10
 ```
 
-The CLI command `bench5way` invokes this five-implementation comparison. The old `bench3way` name remains available as a compatibility alias. Defaults are two warmups and ten timed runs per implementation. The handwritten ASM programs issue Linux syscalls directly, so the comparison runs on Linux (including WSL), not as a native Windows executable.
+The CLI command `bench5way` invokes this five-implementation comparison. On Windows, `python rbl.py bench5way` automatically runs it in the configured WSL distribution and streams output to the terminal; on Linux it runs natively. The old `bench3way` name remains available as a compatibility alias. Defaults are two warmups and ten timed runs per implementation; `--cpu N` optionally pins the runner and children to an explicitly selected allowed logical CPU. The handwritten ASM programs issue Linux syscalls directly, so the comparison runs on Linux (including WSL), not as a native Windows executable. Running `compare_all.py` directly from native Windows Python is intentionally rejected.
 
 ## Workloads
 
@@ -50,4 +50,4 @@ The latest recorded measurement in this checkout is in [`RESULTS.md`](RESULTS.md
 
 ## Other benchmark
 
-`benchmarks/run_benchmarks.py` is a separate RBL-only suite and can be run through `python3 rbl.py bench` using the active backend. It reports build time, whole-process run time, startup-adjusted net time and executable size. Its values are not directly interchangeable with this five-way comparison.
+`benchmarks/run_benchmarks.py` is a separate RBL-only suite and can be run through `python3 rbl.py bench` using the active backend. It reports build time, whole-process run time, startup-adjusted net time and executable size. Its workloads are deliberately small; when `net` is close to zero or within the startup baseline's run-to-run spread, the result is below the measurement noise floor and must not be treated as a runtime-speed comparison. Its values are not directly interchangeable with this five-way comparison.

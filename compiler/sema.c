@@ -163,7 +163,6 @@ void validate_program(Program *program, SourcePos eof_pos) {
     if(!strcmp(n,"random_int")) return argc==2 ? ST_INT : ST_UNKNOWN;
     if(!strcmp(n,"random_float")) return argc==0 ? ST_FLOAT : ST_UNKNOWN;
     if(!strcmp(n,"random_bool")) return argc==0 ? ST_BOOL : ST_UNKNOWN;
-    if(!strcmp(n,"pow")) return argc==2 ? ST_FLOAT : ST_UNKNOWN;
     return ST_UNKNOWN;
 }
 
@@ -179,8 +178,10 @@ void validate_program(Program *program, SourcePos eof_pos) {
     }
     if(!strcmp(o,"rbl.math")){
         if(!strcmp(m,"sqrt")||!strcmp(m,"pow")||!strcmp(m,"sin")||!strcmp(m,"cos")||!strcmp(m,"tan")||!strcmp(m,"log")||!strcmp(m,"exp")||!strcmp(m,"log10")||!strcmp(m,"log2")||!strcmp(m,"trunc")) return ST_FLOAT;
+        if(!strcmp(m,"sign")) return argc==1 ? ST_INT : ST_UNKNOWN;
+        if(!strcmp(m,"is_nan")||!strcmp(m,"is_inf")) return argc==1 ? ST_BOOL : ST_UNKNOWN;
         if(!strcmp(m,"abs")){ if(argc!=1) return ST_UNKNOWN; return infer_expr_type(p,e->as.method.args->data[0],vars); }
-        if(!strcmp(m,"floor")||!strcmp(m,"ceil")||!strcmp(m,"round")){ if(argc!=1) return ST_UNKNOWN; return infer_expr_type(p,e->as.method.args->data[0],vars); }
+        if(!strcmp(m,"floor")||!strcmp(m,"ceil")||!strcmp(m,"round")) return argc==1 ? ST_FLOAT : ST_UNKNOWN;
         if(!strcmp(m,"min")||!strcmp(m,"max")){ if(argc==0)return ST_UNKNOWN; StaticType t=infer_expr_type(p,e->as.method.args->data[0],vars); for(size_t i=1;i<argc;i++) if(infer_expr_type(p,e->as.method.args->data[i],vars)!=t)return ST_UNKNOWN; return (t==ST_INT||t==ST_FLOAT)?t:ST_UNKNOWN; }
     }
     if(!strcmp(o,"rbl.string")){
@@ -283,7 +284,7 @@ void validate_program(Program *program, SourcePos eof_pos) {
                 }
                 int idx=var_get_or_add(vars,s->as.fors.var);
                 StaticType old_type=vars->data[idx].type; bool old_bound=vars->data[idx].definitely_bound;
-                vars->data[idx].type=ST_INT;
+                vars->data[idx].type=(s->as.fors.range&&s->as.fors.range->kind==EX_RANGE)?ST_INT:ST_UNKNOWN;
                 (void)infer_expr_type(p,s->as.fors.range,vars);
                 vars->data[idx].definitely_bound=true;
                 infer_stmt_seq(p,&s->as.fors.body,vars,true);
@@ -322,7 +323,7 @@ static bool semantic_fast_int_expr(Program *p,Expr *e,VarVec *vars,int depth){
 bool function_is_fast_int(Program *p,int fi,int depth){
     if(depth>8||fi<0) return false;
     Function *f=&p->funcs.data[fi];
-    if(!f->has_return_type||type_from_name(f->return_type)!=ST_INT||f->params.len>6||f->body.len!=1||f->body.data[0]->kind!=ST_RETURN) return false;
+    if(!f->has_return_type||type_from_name(f->return_type)!=ST_INT||f->params.len>6||f->body.len==0||f->body.data[f->body.len-1]->kind!=ST_RETURN) return false;
     VarVec vars={0};
     for(size_t i=0;i<f->params.len;i++){
         int idx=var_get_or_add(&vars,f->params.data[i].name);
@@ -331,8 +332,24 @@ bool function_is_fast_int(Program *p,int fi,int depth){
     }
     collect_stmt_vars(f->body.data[0],&vars);
     infer_stmt_seq(p,&f->body,&vars,false);
-    bool ok=infer_expr_type(p,f->body.data[0]->as.ret,&vars)==ST_INT &&
-            semantic_fast_int_expr(p,f->body.data[0]->as.ret,&vars,depth);
+    size_t last=f->body.len-1;
+    bool ok=infer_expr_type(p,f->body.data[last]->as.ret,&vars)==ST_INT &&
+            semantic_fast_int_expr(p,f->body.data[last]->as.ret,&vars,depth);
+    /* Straight-line assignments before the return are allowed: the fast
+       emitter stores them into fast slots in order. Anything else is not
+       expressible in the raw integer path. */
+    for(size_t i=0;ok&&i<last;i++){
+        Stmt*st=f->body.data[i];
+        if((st->kind!=ST_LET&&st->kind!=ST_SET)||!semantic_fast_int_expr(p,st->as.assign.value,&vars,depth)){ok=false;break;}
+        /* The fast emitter stores directly without the runtime bind checks,
+           so eligibility must prove them statically: set binds a fresh name
+           exactly once, let rebinds a name already bound (parameter or an
+           earlier prefix assignment). */
+        bool seen=false;
+        for(size_t j=0;j<f->params.len;j++) if(!strcmp(f->params.data[j].name,st->as.assign.name)){seen=true;break;}
+        for(size_t j=0;!seen&&j<i;j++) if(!strcmp(f->body.data[j]->as.assign.name,st->as.assign.name)) seen=true;
+        if((st->kind==ST_SET&&seen)||(st->kind==ST_LET&&!seen)) ok=false;
+    }
     varvec_free(&vars);
     return ok;
 }

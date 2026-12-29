@@ -1,4 +1,4 @@
-# last verified: v0.8.1 | 2026.11.17 | WINDOWS TOOLCHAIN THIRD-PARTY NOTICES
+# last verified: v0.8.2 | 2026.12.29 | WINDOWS TOOLCHAIN THIRD-PARTY NOTICES
 
 # Third-party notices: Windows MinGW-w64 toolchain
 
@@ -133,3 +133,23 @@ Security references:
   <https://security-tracker.debian.org/tracker/CVE-2026-90801>
 - CVE-2026-90801 upstream issue:
   <https://sourceware.org/bugzilla/show_bug.cgi?id=34442>
+
+## CVE-2026-90801 disposition refresh — 2026-12-29
+
+The owner has closed CVE-2026-90801 as a 0.8.2 release blocker by accepting
+residual risk strictly within the supported RBL compiler-generated COFF
+workflow (one generated COFF object plus bundled COFF runtime objects; no
+arbitrary user-supplied ELF/object inputs and no reported `--gc-sections -w`
+trigger combination). This is an explicit scope/risk decision, not an upstream
+fix and not a statement that the bundled linker is generally unaffected.
+
+The shipped linker remains Binutils 2.47-4, reports 2.47.20260726 and retains
+its existing SHA-256 in `msys64/ucrt64/rbl-toolchain-manifest.json`. The live
+MSYS2 inventory currently lists CVE-2026-90801 for its newer
+`mingw-w64-binutils 2.47-5` package; Debian lists `2.47.50.20261212-1` as
+vulnerable with fixed version `unfixed`. Reassess the accepted scope before
+changing accepted input formats or replacing the bundled linker.
+
+Current external status references checked 2026-12-29:
+- MSYS2 package inventory: https://packages.msys2.org/base/mingw-w64-binutils
+- Debian tracker: https://security-tracker.debian.org/tracker/CVE-2026-90801

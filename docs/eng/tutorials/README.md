@@ -1,8 +1,8 @@
-# last verified: v0.8.1 | 2026.11.17 | RBL 0.8.x TUTORIAL COURSE
+# last verified: v0.8.2 | 2026.12.29 | RBL 0.8.x TUTORIAL COURSE
 
 # RBL 0.8.x — tutorial course
 
-Ten focused lessons on the 0.8.x language/runtime additions and RBL Studio 0.8.1 workflows. The original twenty beginner lessons remain a separate foundational course.
+Ten focused lessons on the 0.8.x language/runtime additions and RBL Studio 0.8.2 workflows. The original twenty beginner lessons remain a separate foundational course.
 
 - [Bounded f-string format specifications](01-fstring-format-specs.md)
 - [Integer bases and floating-point formats](02-numeric-formatting.md)

@@ -14,8 +14,9 @@ int main(int argc, char **argv)
     if (_setmode(_fileno(stdout), _O_BINARY) == -1) return 4;
 #endif
     char fill = 'X';
-    if (argc >= 4) {
-        FILE *source = fopen(argv[3], "rb");
+    if (argc >= 2) {
+        /* Worker command shape: stub -B rbltool.py run <source-path>. */
+        FILE *source = fopen(argv[argc - 1], "rb");
         if (source) {
             char contents[4096];
             const size_t count = fread(contents, 1, sizeof(contents) - 1, source);

@@ -41,22 +41,24 @@ class DpiStaticChecks(unittest.TestCase):
 
     def test_known_fixed_metrics_use_dip_conversion(self):
         for expression in (
-            "FromDIP(5)", "FromDIP(1)", "FromDIP(compact_mode_ ? 26 : 30)",
-            "FromDIP(compact_mode_ ? 24 : 26)", "FromDIP(compact_mode_ ? 26 : 28)",
-            "FromDIP(18)", "FromDIP(4)", "FromDIP(10)",
+            "FromDIP(5)", "FromDIP(1)", "FromDIP(compact_mode_ ? 30 : 34)",
+            "FromDIP(compact_mode_ ? 22 : 24)", "FromDIP(compact_mode_ ? 30 : 32)",
+            "FromDIP(20)", "FromDIP(12)", "FromDIP(4)", "FromDIP(10)", "FromDIP(24)",
             "FromDIP(220)", "FromDIP(65)", "FromDIP(75)",
             "FromDIP(85)", "FromDIP(420)", "FromDIP(48)",
             "FromDIP(16)",
         ):
             with self.subTest(expression=expression):
                 self.assertIn(expression, SOURCE)
-        self.assertIn("FromDIP(wxSize(190, 180))", SOURCE)
-        self.assertIn("FromDIP(wxSize(260, 500))", SOURCE)
-        self.assertIn("FromDIP(wxSize(300, 100))", SOURCE)
+        self.assertIn("FromDIP(wxSize(220, 180))", SOURCE)
+        self.assertIn("FromDIP(wxSize(310, 500))", SOURCE)
+        self.assertIn("FromDIP(wxSize(300, 90))", SOURCE)
+        self.assertIn("FromDIP(wxSize(-1, 220))", SOURCE)
 
-    def test_stock_bitmap_bundles_are_requested_at_dip_sizes(self):
-        self.assertIn("GetBitmapBundle(art, wxART_TOOLBAR, toolbar_bitmap_size)", SOURCE)
-        self.assertGreaterEqual(SOURCE.count("GetBitmapBundle(wxART_"), 5)
+    def test_toolbar_glyphs_are_redrawn_at_dip_sizes(self):
+        self.assertIn("MakeToolbarPlaceholder(toolbar_bitmap_size)", SOURCE)
+        self.assertIn("void DrawToolbarGlyph(wxGraphicsContext& gc", SOURCE)
+        self.assertIn("compact_mode_ ? 16 : 20", SOURCE)
         self.assertIn("FromDIP(wxSize(16, 16))", SOURCE)
         self.assertIn("MakeProjectGlyph(0, palette, project_bitmap_size)", SOURCE)
 
@@ -91,7 +93,8 @@ class DpiStaticChecks(unittest.TestCase):
         )
         self.assertIn("SetMarginWidth(1, FromDIP(16))", SOURCE)
         self.assertIn("ClampFrameToWorkArea(this, GetSize())", SOURCE)
-        self.assertIn('AddLabel(wxID_ANY, "RBL 0.8.1", FromDIP(88))', SOURCE)
+        self.assertNotIn('AddLabel(wxID_ANY, "RBL 0.8.2"', SOURCE)
+        self.assertNotIn("wxAUI_TB_OVERFLOW", SOURCE)
 
     def test_dock_size_scales_pixel_size_and_preserves_topology(self):
         self.assertEqual(
@@ -129,7 +132,10 @@ class DpiStaticChecks(unittest.TestCase):
         self.assertNotIn("output_tabs_->AssignImageList(images)", rebuild)
         self.assertIn("output_tabs_ = new wxAuiNotebook", SOURCE)
         self.assertIn("output_tabs_->SetArtProvider(new ThemeTabArt", SOURCE)
-        self.assertGreaterEqual(rebuild.count("SetToolBitmap("), 13)
+        self.assertIn("MakeToolbarPlaceholder(toolbar_bitmap_size)", rebuild)
+        for tool_id in ("ID_New", "ID_Open", "ID_Save", "ID_FindInFiles",
+                        "ID_QuickOpen", "ID_CommandPalette", "ID_Run"):
+            self.assertIn(tool_id, rebuild)
         self.assertIn("toolbar_->SetToolBitmapSize(toolbar_bitmap_size)", rebuild)
 
     def test_settings_dialog_and_output_sizer_spacing_use_dip(self):
@@ -139,8 +145,8 @@ class DpiStaticChecks(unittest.TestCase):
         self.assertRegex(dialog, r"const int \w+ = FromDIP\(\d+\);\n    const int \w+ = FromDIP\(\d+\);")
         self.assertIn("wxRIGHT, label_gap", dialog)
         self.assertIn("wxALL, pad", dialog)
-        self.assertIn("console_sizer->Add(output_, 1, wxEXPAND | wxALL, FromDIP(4))", SOURCE)
-        self.assertIn("input_sizer->Add(input_, 1, wxEXPAND | wxRIGHT, FromDIP(6))", SOURCE)
+        self.assertIn("console_sizer->Add(output_, 1, wxEXPAND | wxALL, FromDIP(1))", SOURCE)
+        self.assertNotIn("input_sizer->Add", SOURCE)
 
 
 if __name__ == "__main__":

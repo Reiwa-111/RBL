@@ -55,18 +55,16 @@ def workloads(directory: Path) -> list[tuple[str, Path]]:
 
 
 def pin_current_process(requested: int | None) -> int | None:
-    """Pin the runner and inherited compiler children to one allowed CPU."""
+    """Pin the runner and inherited compiler children only on explicit request."""
+    if requested is None:
+        return None
     if not hasattr(os, "sched_getaffinity") or not hasattr(os, "sched_setaffinity"):
-        return None
-    try:
-        allowed = os.sched_getaffinity(0)
-        cpu = requested if requested is not None else min(allowed)
-        if cpu not in allowed:
-            raise OSError(f"CPU {cpu} is outside the allowed affinity set {sorted(allowed)}")
-        os.sched_setaffinity(0, {cpu})
-        return cpu
-    except OSError:
-        return None
+        raise RuntimeError("--cpu affinity is not supported on this platform")
+    allowed = os.sched_getaffinity(0)
+    if requested not in allowed:
+        raise RuntimeError(f"CPU {requested} is outside the allowed affinity set {sorted(allowed)}")
+    os.sched_setaffinity(0, {requested})
+    return requested
 
 
 def run_compiler(compiler: Path, source: Path, output: Path, target: str) -> float:
@@ -133,18 +131,23 @@ def main() -> int:
         parser.error("--warmups must be non-negative and --reps must be at least 1")
     baseline = args.baseline.resolve()
     candidate = args.candidate.resolve()
+    if baseline == candidate:
+        parser.error("--baseline and --candidate must refer to different compiler files")
     for compiler in (baseline, candidate):
         if not compiler.is_file():
             parser.error(f"compiler executable not found: {compiler}")
 
-    pinned_cpu = pin_current_process(args.cpu)
+    try:
+        pinned_cpu = pin_current_process(args.cpu)
+    except (OSError, RuntimeError) as exc:
+        parser.error(str(exc))
 
     (ROOT / "build").mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="rbl-compiler-perf-", dir=ROOT / "build") as temp:
         directory = Path(temp)
         cases = workloads(directory)
         print(f"Platform: {platform.platform()} ({platform.machine()})")
-        print(f"Target: {args.target}; warmups: {args.warmups}; measured runs: {args.reps}; pinned CPU: {pinned_cpu if pinned_cpu is not None else 'unavailable'}")
+        print(f"Target: {args.target}; warmups: {args.warmups}; measured runs: {args.reps}; CPU affinity: {pinned_cpu if pinned_cpu is not None else 'unchanged'}")
         for compiler in (baseline, candidate):
             version = subprocess.check_output([str(compiler), "--version"], text=True).strip()
             print(f"Compiler: {version}")

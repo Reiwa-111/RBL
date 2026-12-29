@@ -39,8 +39,12 @@ function New-RblIconPng([int]$Size) {
         $format.LineAlignment = [System.Drawing.StringAlignment]::Center
         $format.Trimming = [System.Drawing.StringTrimming]::None
         $white = [System.Drawing.Brushes]::White
-        $graphics.DrawString('R', $font, $white,
-            (New-Object System.Drawing.RectangleF(0, 0, $renderSize, $renderSize)), $format)
+        # Center alignment centers Arial's line box (including descender space
+        # below the baseline), which places the cap glyph above the circle's
+        # center; offset the box down so the glyph itself is centered.
+        $glyphRect = [System.Drawing.RectangleF]::new(
+            [single]0, [single]($renderSize * 0.06), [single]$renderSize, [single]$renderSize)
+        $graphics.DrawString('R', $font, $white, $glyphRect, $format)
         $font.Dispose()
         $format.Dispose()
 

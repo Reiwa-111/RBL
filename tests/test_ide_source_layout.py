@@ -12,18 +12,18 @@ class IdeSourceLayoutTests(unittest.TestCase):
             "rbl-ide/worker/rbl-studio-worker.rs",
             "rbl-ide/worker/process.rs",
             "rbl-ide/worker/settings.rs",
-            "rbl-ide/legacy-egui/main.rs",
-            "rbl-ide/legacy-egui/app.rs",
-            "rbl-ide/legacy-egui/editor.rs",
         ):
             with self.subTest(path=relative):
                 self.assertTrue((ROOT / relative).is_file(), relative)
+        self.assertFalse((ROOT / "rbl-ide/legacy-egui").exists())
 
     def test_cargo_targets_point_at_canonical_sources(self):
         cargo = (ROOT / "Cargo.toml").read_text(encoding="utf-8")
-        self.assertIn('path = "rbl-ide/legacy-egui/main.rs"', cargo)
         self.assertIn('path = "rbl-ide/worker/rbl-studio-worker.rs"', cargo)
         self.assertNotIn('path = "src/', cargo)
+        self.assertNotIn("legacy-egui", cargo)
+        self.assertNotIn("eframe", cargo)
+        self.assertNotIn("rfd", cargo)
 
     def test_worker_modules_are_sibling_relative(self):
         worker = (ROOT / "rbl-ide/worker/rbl-studio-worker.rs").read_text(encoding="utf-8")
@@ -31,9 +31,14 @@ class IdeSourceLayoutTests(unittest.TestCase):
         self.assertIn('#[path = "settings.rs"]', worker)
         self.assertNotIn('#[path = "../process.rs"]', worker)
         self.assertNotIn('#[path = "../settings.rs"]', worker)
-        legacy = (ROOT / "rbl-ide/legacy-egui/main.rs").read_text(encoding="utf-8")
-        self.assertIn('#[path = "../worker/process.rs"]', legacy)
-        self.assertIn('#[path = "../worker/settings.rs"]', legacy)
+
+    def test_launchers_have_no_removed_legacy_frontend(self):
+        for relative in ("RBLStudio.cmd", "RBLStudio.sh", "RBLStudio.vbs"):
+            content = (ROOT / relative).read_text(encoding="utf-8")
+            with self.subTest(path=relative):
+                self.assertNotIn("ALLOW_LEGACY", content)
+                self.assertNotIn("egui", content.lower())
+                self.assertNotIn("legacy", content.lower())
 
     def test_installers_and_cli_wrappers_prefer_app_local_python(self):
         windows_installer = (ROOT / "installer/install_windows.ps1").read_text(encoding="utf-8")

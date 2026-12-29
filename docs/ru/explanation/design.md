@@ -1,8 +1,8 @@
-# last verified: v0.8.1 | 2026.11.17 | CURRENT LANGUAGE CONTRACT
+# last verified: v0.8.2 | 2026.12.29 | CURRENT LANGUAGE CONTRACT
 
 ## Explanation: принципы дизайна и будущие направления
 
-Этот документ фиксирует проектные решения и отделяет их от текущего language contract. Любая функция ниже, помеченная как идея или roadmap, не считается доступной в RBL 0.8.1.
+Этот документ фиксирует проектные решения и отделяет их от текущего language contract. Любая функция ниже, помеченная как идея или roadmap, не считается доступной в RBL 0.8.2.
 
 ## Принципы
 
@@ -14,7 +14,7 @@
 
 ## Возможные расширения языка
 
-В обсуждении находятся source modules/import, multi-file compilation, globals/constants, exceptions, `defer`, nullable/container type expressions, slices, negative indexing, named struct construction, lambda/closures, default/variadic/named args, overloads и async/await. Точный синтаксис и семантика могут измениться; это не спецификация доступной версии.
+В обсуждении находятся source modules/import, multi-file compilation, пользовательские глобальные переменные/константы, exceptions, `defer`, nullable/container type expressions, slices, negative indexing, named struct construction, lambda/closures, default/variadic/named args, overloads и async/await. Уже существующие `rbl.math.pi` и `rbl.math.e` — встроенные константы namespace, а не пользовательские глобальные объявления. Точный синтаксис и семантика могут измениться; это не спецификация доступной версии.
 
 ## Граница модулей и плагинов
 

@@ -4,7 +4,13 @@
 #include "windows_path_parts.hpp"
 #include "worker_frame_limits.hpp"
 #include "setup_diagnostics.hpp"
+#include "block_guides.hpp"
 
+#ifdef _WIN32
+#include <dwmapi.h>
+#include <richEdit.h>
+#include <uxtheme.h>
+#endif
 #include <wx/filedlg.h>
 #include <wx/filefn.h>
 #include <wx/dirdlg.h>
@@ -29,6 +35,7 @@
 #include <wx/aui/tabart.h>
 #include <wx/dcclient.h>
 #include <wx/dcmemory.h>
+#include <wx/graphics.h>
 #include <wx/icon.h>
 #include <wx/iconbndl.h>
 #include <wx/settings.h>
@@ -73,9 +80,53 @@ namespace {
 
 using rbl::wxui::FileIdentity;
 using rbl::wxui::SameFileIdentity;
+
+class RblEditor final : public wxStyledTextCtrl {
+public:
+    using wxStyledTextCtrl::wxStyledTextCtrl;
+    void PaintBase(wxPaintEvent& event) { wxStyledTextCtrl::OnPaint(event); }
+    bool guides_dirty{true};
+    std::vector<rbl::wxui::BlockGuide> block_guides;
+};
+
+wxColour BlendColour(const wxColour& from, const wxColour& to, double amount) {
+    const auto mix = [amount](unsigned char a, unsigned char b) {
+        return static_cast<unsigned char>(std::lround(a + (b - a) * amount));
+    };
+    return wxColour(mix(from.Red(), to.Red()), mix(from.Green(), to.Green()),
+        mix(from.Blue(), to.Blue()));
+}
+
+#ifdef _WIN32
+void ApplyNativeTitleBar(wxWindow* window, const rbl::wxui::ThemePalette& palette) {
+    if (!window) return;
+    const HWND hwnd = static_cast<HWND>(window->GetHWND());
+    if (!hwnd) return;
+    // Title bar follows the palette: dark-mode flag on all Windows 10/11
+    // builds, exact caption/text/border colours where DWM supports them.
+    const BOOL dark = palette.window.GetLuminance() < 0.5 ? TRUE : FALSE;
+    if (FAILED(::DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, &dark, sizeof(dark))))
+        ::DwmSetWindowAttribute(hwnd, 19, &dark, sizeof(dark));
+    const COLORREF caption = RGB(palette.window.Red(), palette.window.Green(), palette.window.Blue());
+    const COLORREF text = RGB(palette.text.Red(), palette.text.Green(), palette.text.Blue());
+    const COLORREF border = RGB(palette.border.Red(), palette.border.Green(), palette.border.Blue());
+    ::DwmSetWindowAttribute(hwnd, DWMWA_CAPTION_COLOR, &caption, sizeof(caption));
+    ::DwmSetWindowAttribute(hwnd, DWMWA_TEXT_COLOR, &text, sizeof(text));
+    ::DwmSetWindowAttribute(hwnd, DWMWA_BORDER_COLOR, &border, sizeof(border));
+    // wxDialog adds a native SCROLLBAR size grip child, and the light theme
+    // leaves it white on dark dialogs unless it gets the dark scrollbar class.
+    if (dark) {
+        for (HWND grip = ::FindWindowExW(hwnd, nullptr, L"ScrollBar", nullptr); grip;
+             grip = ::FindWindowExW(hwnd, grip, L"ScrollBar", nullptr))
+            ::SetWindowTheme(grip, L"DarkMode_Explorer", nullptr);
+    }
+}
+#endif
+
 #ifndef __WXMSW__
 using rbl::wxui::CopyPosixMetadataAt;
 using rbl::wxui::QueryFileIdentityAt;
+using rbl::wxui::QueryFileIdentityNoFollow;
 using rbl::wxui::ReadFileAt;
 
 int PosixErrorOrIoError() noexcept {
@@ -406,12 +457,147 @@ enum RblStyle : int {
     RblOperator = 7,
 };
 
+wxBitmap MakeToolbarPlaceholder(const wxSize& bitmap_size) {
+    // The toolbar glyphs are drawn directly by DarkToolBarArt; this empty
+    // bitmap keeps wxAuiToolBar's bitmap-based item measurement intact.
+    return wxBitmap(std::max(1, bitmap_size.GetWidth()),
+                    std::max(1, bitmap_size.GetHeight()), 32);
+}
+
+#if wxUSE_GRAPHICS_CONTEXT
+void DrawToolbarGlyph(wxGraphicsContext& gc, int id, const wxColour& color) {
+    const wxGraphicsPen pen = gc.CreatePen(
+        wxGraphicsPenInfo(color).Width(1.6).Cap(wxCAP_ROUND).Join(wxJOIN_ROUND));
+    gc.SetPen(pen);
+    gc.SetBrush(*wxTRANSPARENT_BRUSH);
+    const auto line = [&](double x1, double y1, double x2, double y2) {
+        wxGraphicsPath path = gc.CreatePath();
+        path.MoveToPoint(x1, y1);
+        path.AddLineToPoint(x2, y2);
+        gc.StrokePath(path);
+    };
+    switch (id) {
+    case ID_New: {
+        wxGraphicsPath page = gc.CreatePath();
+        page.MoveToPoint(5.2, 2.5);
+        page.AddLineToPoint(11.4, 2.5);
+        page.AddLineToPoint(15.3, 6.4);
+        page.AddLineToPoint(15.3, 17.5);
+        page.AddLineToPoint(5.2, 17.5);
+        page.CloseSubpath();
+        gc.StrokePath(page);
+        wxGraphicsPath fold = gc.CreatePath();
+        fold.MoveToPoint(11.4, 2.5);
+        fold.AddLineToPoint(11.4, 6.4);
+        fold.AddLineToPoint(15.3, 6.4);
+        gc.StrokePath(fold);
+        line(7.8, 11.2, 12.7, 11.2);
+        line(10.25, 8.8, 10.25, 13.6);
+        break;
+    }
+    case ID_Open: {
+        wxGraphicsPath folder = gc.CreatePath();
+        folder.MoveToPoint(2.5, 6.3);
+        folder.AddLineToPoint(7.2, 6.3);
+        folder.AddLineToPoint(9.1, 8.3);
+        folder.AddLineToPoint(17.5, 8.3);
+        folder.AddLineToPoint(17.5, 17.2);
+        folder.AddLineToPoint(2.5, 17.2);
+        folder.CloseSubpath();
+        gc.StrokePath(folder);
+        line(2.5, 10.2, 17.5, 10.2);
+        break;
+    }
+    case ID_Save: {
+        wxGraphicsPath disk = gc.CreatePath();
+        disk.MoveToPoint(3.4, 2.5);
+        disk.AddLineToPoint(14.4, 2.5);
+        disk.AddLineToPoint(17.5, 5.6);
+        disk.AddLineToPoint(17.5, 17.5);
+        disk.AddLineToPoint(3.4, 17.5);
+        disk.CloseSubpath();
+        gc.StrokePath(disk);
+        wxGraphicsPath slot = gc.CreatePath();
+        slot.MoveToPoint(6.6, 2.5);
+        slot.AddLineToPoint(6.6, 7.4);
+        slot.AddLineToPoint(12.8, 7.4);
+        slot.AddLineToPoint(12.8, 2.5);
+        gc.StrokePath(slot);
+        wxGraphicsPath label = gc.CreatePath();
+        label.MoveToPoint(6.6, 11.8);
+        label.AddLineToPoint(14.0, 11.8);
+        label.AddLineToPoint(14.0, 17.5);
+        label.AddLineToPoint(6.6, 17.5);
+        label.CloseSubpath();
+        gc.StrokePath(label);
+        break;
+    }
+    case ID_FindInFiles: {
+        wxGraphicsPath lens = gc.CreatePath();
+        lens.AddCircle(8.4, 8.4, 5.1);
+        gc.StrokePath(lens);
+        line(12.3, 12.3, 17.0, 17.0);
+        break;
+    }
+    case ID_QuickOpen: {
+        wxGraphicsPath page = gc.CreatePath();
+        page.MoveToPoint(3.2, 2.5);
+        page.AddLineToPoint(9.3, 2.5);
+        page.AddLineToPoint(9.3, 17.5);
+        page.AddLineToPoint(3.2, 17.5);
+        page.CloseSubpath();
+        gc.StrokePath(page);
+        line(5.1, 6.0, 7.4, 6.0);
+        line(5.1, 8.4, 7.4, 8.4);
+        wxGraphicsPath lens = gc.CreatePath();
+        lens.AddCircle(13.2, 12.8, 3.1);
+        gc.StrokePath(lens);
+        line(15.5, 15.1, 17.5, 17.1);
+        break;
+    }
+    case ID_CommandPalette: {
+        wxGraphicsPath frame = gc.CreatePath();
+        frame.AddRoundedRectangle(2.5, 3.5, 15.0, 13.0, 2.4);
+        gc.StrokePath(frame);
+        wxGraphicsPath prompt = gc.CreatePath();
+        prompt.MoveToPoint(6.0, 8.0);
+        prompt.AddLineToPoint(8.5, 10.0);
+        prompt.AddLineToPoint(6.0, 12.0);
+        gc.StrokePath(prompt);
+        line(10.5, 12.1, 14.0, 12.1);
+        break;
+    }
+    case ID_Run: {
+        wxGraphicsPath play = gc.CreatePath();
+        play.MoveToPoint(5.8, 4.3);
+        play.AddLineToPoint(14.8, 10.0);
+        play.AddLineToPoint(5.8, 15.7);
+        play.CloseSubpath();
+        gc.SetBrush(wxBrush(color));
+        gc.FillPath(play);
+        gc.StrokePath(play);
+        break;
+    }
+    case ID_Stop: {
+        gc.SetBrush(wxBrush(color));
+        gc.DrawRoundedRectangle(5.5, 5.5, 9.0, 9.0, 1.6);
+        break;
+    }
+    default:
+        line(3.0, 5.0, 17.0, 5.0);
+        line(3.0, 10.0, 17.0, 10.0);
+        line(3.0, 15.0, 17.0, 15.0);
+        break;
+    }
+}
+#endif
+
 class DarkToolBarArt final : public wxAuiGenericToolBarArt {
 public:
     explicit DarkToolBarArt(const rbl::wxui::ThemePalette& palette, bool compact = false) : palette_(palette) {
         m_baseColour = palette_.surface;
         m_highlightColour = palette_.selected;
-        m_font = wxFontInfo(compact ? 8 : 9).FaceName("Segoe UI");
+        m_font = wxFontInfo(compact ? 8 : 10).FaceName("Segoe UI");
     }
 
     wxAuiToolBarArt* Clone() override {
@@ -426,6 +612,64 @@ public:
 
     void DrawPlainBackground(wxDC& dc, wxWindow*, const wxRect& rect) override {
         DrawBackground(dc, nullptr, rect);
+    }
+
+    void DrawButton(wxDC& dc, wxWindow* wnd, const wxAuiToolBarItem& item,
+                    const wxRect& rect) override {
+        const unsigned int state = item.GetState();
+        const bool disabled = (state & wxAUI_BUTTON_STATE_DISABLED) != 0;
+        const bool pressed = (state & wxAUI_BUTTON_STATE_PRESSED) != 0;
+        const bool hovered = (state & wxAUI_BUTTON_STATE_HOVER) != 0;
+        const bool checked = (state & wxAUI_BUTTON_STATE_CHECKED) != 0;
+        if (!disabled && (pressed || hovered || checked)) {
+            dc.SetPen(wxPen(pressed ? palette_.accent : palette_.border, 1));
+            dc.SetBrush(wxBrush(pressed ? palette_.selected : palette_.surface_alt));
+            dc.DrawRoundedRectangle(rect, wnd ? wnd->FromDIP(5) : 5);
+        }
+
+        dc.SetFont(m_font);
+        int reference_height = 0;
+        dc.GetTextExtent("ABCDHgj", nullptr, &reference_height);
+        int label_width = 0;
+        int label_height = 0;
+        if (!item.GetLabel().empty())
+            dc.GetTextExtent(item.GetLabel(), &label_width, &label_height);
+        const wxBitmap& bmp = item.GetCurrentBitmapFor(wnd);
+        const wxSize bitmap_size = bmp.IsOk()
+            ? bmp.GetSize() : (wnd ? wnd->FromDIP(wxSize(20, 20)) : wxSize(20, 20));
+        // The generic art reserves 3 DIP around every tool; keep the icon and
+        // label inside that padded rect instead of overpainting each other.
+        wxRect inner = rect;
+        if (wnd) inner.Deflate(wnd->FromDIP(3)); else inner.Deflate(3);
+        if (inner.width <= 0 || inner.height <= 0) return;
+        const int text_block = bitmap_size.GetHeight() + reference_height;
+        const int top = inner.y + std::max(0, (inner.height - text_block) / 2);
+        const int icon_x = inner.x + std::max(0, (inner.width - bitmap_size.GetWidth()) / 2);
+        int glyph_id = item.GetId();
+        if (glyph_id == ID_Run && item.GetLabel() == "Stop") glyph_id = ID_Stop;
+        const bool navigation_action = glyph_id == ID_FindInFiles ||
+            glyph_id == ID_QuickOpen || glyph_id == ID_CommandPalette;
+        const wxColour glyph_color = glyph_id == ID_Stop ? palette_.error :
+            (glyph_id == ID_Run || navigation_action) ? palette_.accent : palette_.text;
+#if wxUSE_GRAPHICS_CONTEXT
+        if (auto* gc = wxGraphicsContext::CreateFromUnknownDC(dc)) {
+            std::unique_ptr<wxGraphicsContext> holder(gc);
+            gc->PushState();
+            gc->Translate(icon_x, top);
+            const double scale = static_cast<double>(bitmap_size.GetWidth()) / 20.0;
+            gc->Scale(scale, scale);
+            gc->SetAntialiasMode(wxANTIALIAS_DEFAULT);
+            DrawToolbarGlyph(*gc, glyph_id, disabled ? palette_.muted : glyph_color);
+            gc->PopState();
+            gc->Flush();
+        }
+#endif
+        if (item.GetLabel().empty()) return;
+        dc.SetTextForeground(disabled ? palette_.muted : palette_.text);
+        const int label_y = top + bitmap_size.GetHeight();
+        dc.DrawText(item.GetLabel(),
+            inner.x + std::max(0, (inner.width - label_width) / 2),
+            label_y);
     }
 
     void DrawLabel(wxDC& dc, wxWindow*, const wxAuiToolBarItem& item,
@@ -478,12 +722,74 @@ private:
     rbl::wxui::ThemePalette palette_;
 };
 
+// wxAuiNotebook paints its own client area and page separators through a
+// private wxAuiManager whose stock dock art uses a light system colour. That
+// leaves a 1px light outline around every notebook on dark themes.
+void ApplyNotebookDockArt(wxAuiNotebook& notebook, const rbl::wxui::ThemePalette& palette) {
+    auto& manager = const_cast<wxAuiManager&>(notebook.GetAuiManager());
+    manager.SetArtProvider(new FlatDockArt(palette));
+    if (auto* art = manager.GetArtProvider()) {
+        art->SetColour(wxAUI_DOCKART_BACKGROUND_COLOUR, palette.surface);
+        art->SetColour(wxAUI_DOCKART_BORDER_COLOUR, palette.border);
+        art->SetMetric(wxAUI_DOCKART_PANE_BORDER_SIZE, 0);
+    }
+}
+
+// Native BS_GROUPBOX frames use the light system theme even with
+// DarkMode_Explorer. ThemedGroup owns its controls, so it can paint its whole
+// background and frame in palette colors without masking them in MSW z-order.
+class ThemedGroup final : public wxPanel {
+public:
+    ThemedGroup(wxWindow* parent, const wxString& label,
+                std::shared_ptr<rbl::wxui::ThemePalette> palette)
+        : wxPanel(parent, wxID_ANY), label_(label), palette_(std::move(palette)) {
+        SetBackgroundStyle(wxBG_STYLE_PAINT);
+        Bind(wxEVT_PAINT, [this](wxPaintEvent&) {
+            const wxSize size = GetClientSize();
+            if (size.x <= 0 || size.y <= 0) return;
+            wxPaintDC dc(this);
+            const auto& p = *palette_;
+            dc.SetFont(GetFont());
+            dc.SetBackground(wxBrush(p.surface));
+            dc.Clear();
+
+            const int border = std::max(1, FromDIP(1));
+            const int inset = border / 2;
+            const int leftX = inset;
+            const int rightX = size.x - 1 - inset;
+            const int bottomY = size.y - 1 - inset;
+            const wxSize labelSize = dc.GetTextExtent(label_);
+            const int lineY = std::max(border, labelSize.y / 2);
+            const int labelX = FromDIP(9);
+            const int gap = FromDIP(2);
+            const int gapStart = label_.empty() ? 0 : std::max(0, labelX - gap);
+            const int gapEnd = label_.empty() ? 0 : std::min(size.x, labelX + labelSize.x + gap);
+
+            dc.SetBackgroundMode(wxBRUSHSTYLE_TRANSPARENT);
+            dc.SetPen(wxPen(p.border, border));
+            dc.DrawLine(leftX, lineY, gapStart, lineY);
+            dc.DrawLine(gapEnd, lineY, rightX, lineY);
+            dc.DrawLine(leftX, lineY, leftX, bottomY);
+            dc.DrawLine(rightX, lineY, rightX, bottomY);
+            dc.DrawLine(leftX, bottomY, rightX, bottomY);
+            if (!label_.empty()) {
+                dc.SetTextForeground(p.text);
+                dc.DrawText(label_, labelX, 0);
+            }
+        });
+    }
+
+private:
+    wxString label_;
+    std::shared_ptr<rbl::wxui::ThemePalette> palette_;
+};
+
 class ThemeTabArt final : public wxAuiSimpleTabArt {
 public:
     explicit ThemeTabArt(const rbl::wxui::ThemePalette& palette, bool compact = false)
         : palette_(palette) {
-        const wxFont normal(wxFontInfo(compact ? 8 : 9).FaceName("Segoe UI"));
-        const wxFont selected(wxFontInfo(compact ? 8 : 9).Bold().FaceName("Segoe UI"));
+        const wxFont normal(wxFontInfo(compact ? 8 : 10).FaceName("Segoe UI"));
+        const wxFont selected(wxFontInfo(compact ? 8 : 10).Bold().FaceName("Segoe UI"));
         SetColour(palette_.surface);
         SetActiveColour(palette_.selected);
         SetNormalFont(normal);
@@ -525,10 +831,31 @@ public:
         // trailing edge, which otherwise lets the next tab cover this glyph.
         const int visibleCloseState = showCloseButton
             ? closeButtonState & ~wxAUI_BUTTON_STATE_HIDDEN : closeButtonState;
+        // Clip all tab painting to this tab's slot intersected with the
+        // strip: the stock art deliberately overlaps neighbouring tabs and
+        // can exceed the strip height, both of which showed through here
+        // (active tabs overpainted neighbours and the page header below).
+        // Clip the stock art to this tab's actual rectangle: its caption
+        // baseline can sit 1-2 px above the tab and used to leak over the
+        // strip above the active tab.
+        int stockExtent = 0;
+        const wxSize stockSize = wxAuiSimpleTabArt::GetTabSize(dc, wnd, page.caption,
+            page.bitmap, page.active, visibleCloseState, &stockExtent);
+        wxRect slotRect(inRect.x, inRect.y + inRect.height - stockSize.y,
+            stockSize.x, stockSize.y);
+        if (wnd) {
+            if (auto* notebook = wxDynamicCast(wnd, wxAuiNotebook)) {
+                const wxRect stripRect(0, 0, wnd->GetSize().x, notebook->GetTabCtrlHeight());
+                slotRect = slotRect.Intersect(stripRect);
+            }
+        }
+        dc.SetClippingRegion(slotRect);
         wxAuiSimpleTabArt::DrawTab(dc, wnd, page, inRect, visibleCloseState,
                                    outTabRect, outButtonRect, xExtent);
+        dc.DestroyClippingRegion();
 
         const wxRect tabRect = outTabRect && !outTabRect->IsEmpty() ? *outTabRect : inRect;
+        const wxRect paintRect = tabRect.Intersect(slotRect);
         if (showCloseButton && outButtonRect && outButtonRect->IsEmpty()) {
             // The simple art provider leaves this empty for inactive pages on
             // some wxWidgets builds. Supply the same stable close-button slot
@@ -552,9 +879,16 @@ public:
         // like a legacy raised Windows control.
         dc.SetPen(*wxTRANSPARENT_PEN);
         dc.SetBrush(wxBrush(page.active ? palette_.selected : palette_.surface));
-        dc.DrawRectangle(tabRect);
+        dc.DrawRectangle(paintRect);
         dc.SetPen(wxPen(palette_.border, wnd ? std::max(1, wnd->FromDIP(1)) : 1));
-        dc.DrawLine(tabRect.x, tabRect.GetBottom(), tabRect.GetRight(), tabRect.GetBottom());
+        dc.DrawLine(paintRect.x, paintRect.GetBottom(), paintRect.GetRight(), paintRect.GetBottom());
+        if (page.active) {
+            // Accent underline for the active tab (PyCharm-style affordance).
+            const int accent_h = wnd ? std::max(2, wnd->FromDIP(2)) : 2;
+            dc.SetPen(wxPen(palette_.accent, accent_h));
+            dc.DrawLine(paintRect.x, paintRect.GetBottom() - accent_h + 1,
+                        paintRect.GetRight(), paintRect.GetBottom() - accent_h + 1);
+        }
 
         const int padding = wnd ? wnd->FromDIP(8) : 8;
         const int gap = wnd ? wnd->FromDIP(5) : 5;
@@ -570,8 +904,8 @@ public:
         }
         if (textRight <= textX) return;
 
-        const wxRect textRect(textX, tabRect.y + inset,
-            textRight - textX, std::max(0, tabRect.height - inset * 2));
+        const wxRect textRect(textX, paintRect.y + inset,
+            textRight - textX, std::max(0, paintRect.height - inset * 2));
         if (textRect.IsEmpty()) return;
 
         dc.SetClippingRegion(textRect);
@@ -580,7 +914,7 @@ public:
         dc.SetFont(page.active ? m_selectedFont : m_normalFont);
         wxCoord textHeight = 0;
         dc.GetTextExtent(page.caption, nullptr, &textHeight);
-        const int textY = tabRect.y + (tabRect.height - textHeight) / 2;
+        const int textY = paintRect.y + std::max(0, (paintRect.height - textHeight) / 2);
         dc.DrawText(page.caption, textX, textY);
         dc.DestroyClippingRegion();
 
@@ -615,9 +949,14 @@ public:
         const bool showCloseButton =
             (m_flags & wxAUI_NB_CLOSE_ON_ALL_TABS) != 0 ||
             ((m_flags & wxAUI_NB_CLOSE_ON_ACTIVE_TAB) != 0 && active);
-        return wxAuiSimpleTabArt::GetTabSize(dc, wnd, caption, bitmap, active,
+        auto size = wxAuiSimpleTabArt::GetTabSize(dc, wnd, caption, bitmap, active,
             showCloseButton ? closeButtonState & ~wxAUI_BUTTON_STATE_HIDDEN
                             : closeButtonState, xExtent);
+        // Wider pitch between tabs, same tab width: only the advance
+        // extent grows, leaving a gap between neighbouring tab buttons.
+        const int extra = wnd ? wnd->FromDIP(8) : 8;
+        if (xExtent) *xExtent += extra;
+        return size;
     }
 
     void DrawButton(wxDC& dc, wxWindow* wnd, const wxRect& inRect, int bitmapId,
@@ -662,11 +1001,45 @@ wxBitmap MakeProjectGlyph(int kind, const rbl::wxui::ThemePalette& palette,
                           const wxSize& bitmap_size) {
     wxBitmap bitmap(bitmap_size.GetWidth(), bitmap_size.GetHeight(), 32);
     wxMemoryDC dc(bitmap);
+    dc.SetUserScale(static_cast<double>(bitmap_size.GetWidth()) / 20.0,
+                    static_cast<double>(bitmap_size.GetHeight()) / 20.0);
     const double scale_x = static_cast<double>(bitmap_size.GetWidth()) / 16.0;
     const double scale_y = static_cast<double>(bitmap_size.GetHeight()) / 16.0;
     dc.SetUserScale(scale_x, scale_y);
     dc.SetBackground(wxBrush(palette.surface));
     dc.Clear();
+    if (palette.name == "High Contrast") {
+        // Keep tree icons inside the black/white/yellow palette.
+        if (kind == 0 || kind == 1) {
+            dc.SetPen(wxPen(palette.text, 1));
+            dc.SetBrush(wxBrush(palette.accent));
+            dc.DrawRoundedRectangle(1, 5, 14, 9, 2);
+            dc.DrawRoundedRectangle(2, 3, 7, 4, 1);
+            if (kind == 0) {
+                dc.SetPen(wxPen(palette.window, 1));
+                dc.DrawLine(2, 7, 13, 7);
+            }
+        } else if (kind == 2) {
+            dc.SetPen(wxPen(palette.text, 1));
+            dc.SetBrush(wxBrush(palette.accent));
+            dc.DrawRoundedRectangle(2, 1, 12, 14, 2);
+            dc.SetPen(wxPen(palette.window, 1));
+            dc.DrawLine(10, 1, 14, 5);
+            dc.SetTextForeground(palette.window);
+            dc.SetFont(wxFontInfo(9).Bold().FaceName("Segoe UI"));
+            dc.DrawText("R", 4, 3);
+        } else {
+            dc.SetPen(wxPen(palette.text, 1));
+            dc.SetBrush(wxBrush(palette.window));
+            dc.DrawRoundedRectangle(3, 1, 10, 14, 1);
+            dc.SetPen(wxPen(palette.text, 1));
+            dc.DrawLine(5, 6, 11, 6);
+            dc.DrawLine(5, 9, 11, 9);
+            dc.DrawLine(5, 12, 9, 12);
+        }
+        dc.SelectObject(wxNullBitmap);
+        return bitmap;
+    }
     if (kind == 0 || kind == 1) {
         const wxColour folder = kind == 0 ? wxColour(105, 151, 199) : wxColour(91, 130, 172);
         dc.SetPen(wxPen(wxColour(49, 72, 98), 1));
@@ -820,6 +1193,80 @@ std::optional<std::string> ScaleAuiPerspectiveSizes(std::string_view perspective
             return std::nullopt;
         if (!scale_value(cursor, size_end)) return std::nullopt;
         dock = size_end;
+    }
+    return result;
+}
+
+// Saved perspectives predate the compact bottom layout: strip decorative
+// captions/buttons from the output and status panes, and on the first load
+// after this layout revision reset stale pane heights once (user resizes
+// afterwards are kept because they are saved with the new revision).
+std::string SanitizeAuiPerspective(std::string_view perspective, bool reset_layout,
+                                   int toolbar_height, int output_height,
+                                   int status_height) {
+    constexpr int chrome_bits = (1 << 10) | (1 << 11) |
+        (1 << 21) | (1 << 22) | (1 << 23);
+    std::string result;
+    result.reserve(perspective.size() + 16);
+    std::size_t pos = 0;
+    bool first = true;
+    while (pos <= perspective.size()) {
+        const std::size_t next = perspective.find('|', pos);
+        const std::string_view segment = perspective.substr(pos,
+            next == std::string_view::npos ? std::string_view::npos : next - pos);
+        if (!first) result += '|';
+        first = false;
+        const bool is_output = segment.rfind("name=output-pane;", 0) == 0;
+        const bool is_status = segment.rfind("name=status-pane;", 0) == 0;
+        if (is_output || is_status) {
+            std::size_t field_pos = 0;
+            bool first_field = true;
+            while (field_pos <= segment.size()) {
+                const std::size_t semi = segment.find(';', field_pos);
+                const std::string_view field = segment.substr(field_pos,
+                    semi == std::string_view::npos ? std::string_view::npos : semi - field_pos);
+                if (!first_field) result += ';';
+                first_field = false;
+                const std::size_t eq = field.find('=');
+                const std::string_view key = eq == std::string_view::npos
+                    ? field : field.substr(0, eq);
+                const std::string_view value = eq == std::string_view::npos
+                    ? std::string_view{} : field.substr(eq + 1);
+                if (key == "state") {
+                    int state = 0;
+                    const auto parsed = std::from_chars(
+                        value.data(), value.data() + value.size(), state);
+                    if (parsed.ec == std::errc{} && parsed.ptr == value.data() + value.size()) {
+                        state &= ~chrome_bits;
+                        result += "state=" + std::to_string(state);
+                    } else {
+                        result.append(field);
+                    }
+                } else if (reset_layout && is_output && key == "besth") {
+                    result += "besth=" + std::to_string(output_height);
+                } else {
+                    result.append(field);
+                }
+                if (semi == std::string_view::npos) break;
+                field_pos = semi + 1;
+            }
+        } else if (reset_layout && segment.rfind("dock_size(", 0) == 0) {
+            constexpr std::string_view toolbar_key = "dock_size(1,10,0)=";
+            constexpr std::string_view output_key = "dock_size(3,0,1)=";
+            constexpr std::string_view status_key = "dock_size(3,0,0)=";
+            if (segment.rfind(toolbar_key, 0) == 0)
+                result += std::string(toolbar_key) + std::to_string(toolbar_height);
+            else if (segment.rfind(output_key, 0) == 0)
+                result += std::string(output_key) + std::to_string(output_height);
+            else if (segment.rfind(status_key, 0) == 0)
+                result += std::string(status_key) + std::to_string(status_height);
+            else
+                result.append(segment);
+        } else {
+            result.append(segment);
+        }
+        if (next == std::string_view::npos) break;
+        pos = next + 1;
     }
     return result;
 }
@@ -1209,6 +1656,21 @@ struct ProjectSearchResults {
 wxString PathLabel(const std::filesystem::path& path) {
     const auto name = path.filename().u8string();
     return wxString::FromUTF8(reinterpret_cast<const char*>(name.data()), name.size());
+}
+
+// PyCharm-style breadcrumb for the status pane: root, then each folder.
+wxString BreadcrumbLabel(const std::filesystem::path& path) {
+    wxString out;
+    const auto root = path.root_name().u8string();
+    if (!root.empty())
+        out = wxString::FromUTF8(reinterpret_cast<const char*>(root.data()), root.size());
+    for (const auto& part : path.relative_path()) {
+        const auto name = part.u8string();
+        if (name.empty() || name == u8"\\" || name == u8"/") continue;
+        if (!out.empty()) { out += ' '; out += wxChar(0x203A); out += ' '; }
+        out += wxString::FromUTF8(reinterpret_cast<const char*>(name.data()), name.size());
+    }
+    return out;
 }
 
 #ifdef __WXMSW__
@@ -1697,9 +2159,6 @@ wxBEGIN_EVENT_TABLE(MainFrame, wxFrame)
     EVT_MENU(ID_FindNextCommand, MainFrame::OnFindNext)
     EVT_MENU(ID_FindPreviousCommand, MainFrame::OnFindPrevious)
     EVT_MENU(ID_CloseTabMenu, MainFrame::OnCloseCurrentMenu)
-    EVT_TEXT_ENTER(ID_Stdin, MainFrame::OnSendStdin)
-    EVT_BUTTON(ID_SendStdin, MainFrame::OnSendStdin)
-    EVT_BUTTON(ID_StdinEof, MainFrame::OnStdinEof)
     EVT_TIMER(ID_WorkerTimer, MainFrame::OnWorkerTimer)
     EVT_TIMER(ID_FoldTimer, MainFrame::OnFoldTimer)
     EVT_TIMER(ID_AutoCheckTimer, MainFrame::OnAutoCheckTimer)
@@ -1778,8 +2237,24 @@ MainFrame::MainFrame()
     status->SetStatusWidths(4, status_widths);
     status->SetBackgroundColour(wxColour(30, 33, 40));
     status->SetForegroundColour(wxColour(205, 211, 220));
-    SetStatusText("RBL Studio 0.8.1", 0);
-    SetStatusText(PathLabel(workspace_root_), 1);
+    // The native MSW status bar ignores foreground colour (system text on
+    // dark themes), so mirror its four fields into a themed AUI pane below
+    // and hide the native bar. The native bar stays updated for wx internals.
+    status->Hide();
+    status_panel_ = new wxPanel(this, wxID_ANY);
+    // Owner-drawn status fields: vertical centering is computed from the
+    // actual text height, unlike wxStaticText on MSW (top-drawn, style flag
+    // ignored). Grouped to the edges: breadcrumb left, state/position/
+    // encoding/backend right. Version and theme fields are dropped (title
+    // bar and Settings already say both); slots 0 and 6 stay unused.
+    status_panel_->Bind(wxEVT_PAINT, [this](wxPaintEvent&) {
+        wxPaintDC dc(status_panel_);
+        DrawStatusPanel(dc);
+    });
+    status_panel_->SetMinSize(wxSize(-1, FromDIP(24)));
+    status_panel_->SetMaxSize(wxSize(-1, FromDIP(24)));
+    SetStatusText("RBL Studio 0.8.2", 0);
+    SetStatusText(BreadcrumbLabel(workspace_root_), 1);
     SetStatusText("Ready", 2);
     SetStatusText("Ln 1, Col 1", 3);
     BuildMenus();
@@ -1838,7 +2313,12 @@ MainFrame::~MainFrame() {
         }
         worker_timer_.Stop();
         diagnostics_timer_.Stop();
-        delete worker_;
+        // wxWidgets still holds a raw pointer to this wxProcess in its
+        // pending termination notification. Detach it from this frame and let
+        // wxProcess delete itself when that notification arrives; deleting it
+        // here left a dangling handler that popped a wxWidgets assertion/crash
+        // on close.
+        worker_->Detach();
         worker_ = nullptr;
     } else {
         worker_timer_.Stop();
@@ -1902,18 +2382,37 @@ void MainFrame::LoadUiState() {
         }
     }
     const auto setup_worker = ui_config_->Read("Setup/WorkerPath", wxEmptyString);
-    if (!setup_worker.empty()) wxSetEnv("RBL_STUDIO_WORKER", setup_worker);
+    wxString inherited_worker;
+    wxGetEnv("RBL_STUDIO_WORKER", &inherited_worker);
+    const auto resolved_worker = rbl::wxui::ResolveWorkerExecutable(
+        std::filesystem::path(setup_worker.ToStdWstring()),
+        std::filesystem::path(inherited_worker.ToStdWstring()),
+        std::filesystem::path(wxStandardPaths::Get().GetExecutablePath().ToStdWstring()));
+    if (!resolved_worker.empty()) {
+        const wxString selected_worker(resolved_worker.wstring());
+        wxSetEnv("RBL_STUDIO_WORKER", selected_worker);
+        if (selected_worker != setup_worker) {
+            ui_config_->Write("Setup/WorkerPath", selected_worker);
+            ui_config_->Flush();
+        }
+    } else {
+        wxUnsetEnv("RBL_STUDIO_WORKER");
+        if (!setup_worker.empty()) {
+            ui_config_->DeleteEntry("Setup/WorkerPath");
+            ui_config_->Flush();
+        }
+    }
     const auto setup_python = ui_config_->Read("Setup/PythonPath", wxEmptyString);
     if (!setup_python.empty()) wxSetEnv("RBL_PYTHON", setup_python);
     ui_theme_ = ui_config_->Read("Appearance/Theme", "RBL Dark");
     if (ui_theme_ == "Dark") ui_theme_ = "RBL Dark";
     if (ui_theme_ == "Light") ui_theme_ = "RBL Light";
     if (ui_theme_ != "RBL Dark" && ui_theme_ != "RBL Light" && ui_theme_ != "Nord" &&
-        ui_theme_ != "Monokai" && ui_theme_ != "High Contrast") ui_theme_ = "RBL Dark";
-    editor_color_scheme_ = ui_config_->Read("Appearance/EditorColorScheme", ui_theme_);
-    if (editor_color_scheme_ != "RBL Dark" && editor_color_scheme_ != "RBL Light" &&
-        editor_color_scheme_ != "Nord" && editor_color_scheme_ != "Monokai" &&
-        editor_color_scheme_ != "High Contrast") editor_color_scheme_ = ui_theme_;
+        ui_theme_ != "Monokai" && ui_theme_ != "High Contrast" && ui_theme_ != "System") ui_theme_ = "RBL Dark";
+    // Keep application chrome and syntax colors on one theme selection.
+    // Older configs may contain EditorColorScheme; the UI no longer exposes
+    // a duplicate picker, so migrate it to the selected application theme.
+    editor_color_scheme_ = ui_theme_;
     const auto saved_root = ui_config_->Read("Workspace/Root", wxEmptyString);
     if (!saved_root.empty()) {
         std::error_code root_error;
@@ -1924,7 +2423,7 @@ void MainFrame::LoadUiState() {
             const auto root = project_->AddRoot(PathLabel(workspace_root_), 0, 0,
                 new ProjectPathData(workspace_root_));
             project_->SetItemBold(root, true);
-            project_->SetItemTextColour(root, wxColour(105, 164, 235));
+            project_->SetItemTextColour(root, rbl::wxui::PaletteForTheme(ui_theme_).accent);
             project_->AppendItem(root, "...", 1, 1);
             // Workspace roots are sent with individual task requests, so
             // restoring a project never requires restarting the worker.
@@ -1935,7 +2434,7 @@ void MainFrame::LoadUiState() {
         PopulateProjectNode(project_root);
         project_->Expand(project_root);
     }
-    SetStatusText(PathLabel(workspace_root_), 1);
+    SetStatusText(BreadcrumbLabel(workspace_root_), 1);
     const auto saved_width_dip = ui_config_->ReadLong("Window/WidthDIP", -1);
     const auto saved_height_dip = ui_config_->ReadLong("Window/HeightDIP", -1);
     if (saved_width_dip >= 900 && saved_height_dip >= 600) {
@@ -1959,10 +2458,19 @@ void MainFrame::LoadUiState() {
         ? current_aui_scale / saved_aui_scale : 1.0;
     const auto scaled_perspective = ScaleAuiPerspectiveSizes(
         perspective.ToStdString(), perspective_scale);
+    const bool reset_layout = ui_config_->ReadLong("AUI/LayoutRevision", 0) < 2;
+    const bool compact_saved = ui_config_->ReadBool("Appearance/CompactMode", false);
     bool perspective_loaded = true;
     if (!perspective.empty()) {
-        perspective_loaded = scaled_perspective.has_value() &&
-            manager_.LoadPerspective(wxString::FromUTF8(scaled_perspective->c_str()), true);
+        auto prepared = scaled_perspective;
+        if (prepared) {
+            prepared = SanitizeAuiPerspective(*prepared, reset_layout,
+                FromDIP(compact_saved ? 38 : 42),
+                FromDIP(compact_saved ? 84 : 96),
+                FromDIP(24));
+        }
+        perspective_loaded = prepared.has_value() &&
+            manager_.LoadPerspective(wxString::FromUTF8(prepared->c_str()), true);
     }
     if (perspective_loaded && !perspective.empty()) {
         ClampFloatingPanesToDisplays(manager_, this);
@@ -1988,6 +2496,12 @@ void MainFrame::LoadUiState() {
     editor_auto_check_ = ui_config_->ReadBool("Editor/AutoCheck", true);
     editor_auto_save_ = ui_config_->ReadBool("Editor/AutoSave", false);
     editor_syntax_highlighting_ = ui_config_->ReadBool("Editor/SyntaxHighlighting", true);
+    editor_insert_spaces_ = ui_config_->ReadBool("Editor/InsertSpaces", true);
+    editor_show_whitespace_ = ui_config_->ReadBool("Editor/ShowWhitespace", false);
+    editor_highlight_line_ = ui_config_->ReadBool("Editor/HighlightLine", true);
+    editor_clear_console_ = ui_config_->ReadBool("Editor/ClearConsole", false);
+    editor_auto_check_delay_ms_ = static_cast<int>(
+        ui_config_->ReadLong("Editor/AutoCheckDelayMs", 750));
     compact_mode_ = ui_config_->ReadBool("Appearance/CompactMode", false);
     toolchain_mode_ = ui_config_->Read("Toolchain/Mode", "auto");
     if (toolchain_mode_ != "auto" && toolchain_mode_ != "native" && toolchain_mode_ != "wsl")
@@ -1997,7 +2511,10 @@ void MainFrame::LoadUiState() {
     if (!ui_config_->ReadBool("Migration/LegacySettingsImported", false)) {
         const auto legacy_path = directory + wxFILE_SEP_PATH + "settings.json";
         std::ifstream legacy_file(std::filesystem::path(legacy_path.ToStdWstring()), std::ios::binary);
-        if (legacy_file) {
+        std::error_code legacy_size_error;
+        const auto legacy_size = std::filesystem::file_size(
+            std::filesystem::path(legacy_path.ToStdWstring()), legacy_size_error);
+        if (legacy_file && !legacy_size_error && legacy_size <= 1024U * 1024U) {
             const std::string legacy((std::istreambuf_iterator<char>(legacy_file)), std::istreambuf_iterator<char>());
             std::smatch match;
             if (std::regex_search(legacy, match, std::regex(R"("font_size"[[:space:]]*:[[:space:]]*([0-9]+([.][0-9]+)?))"))) {
@@ -2047,6 +2564,7 @@ void MainFrame::LoadUiState() {
     }
     editor_font_size_ = std::clamp(editor_font_size_, 9, 24);
     editor_tab_size_ = std::clamp(editor_tab_size_, 2, 8);
+    editor_auto_check_delay_ms_ = std::clamp(editor_auto_check_delay_ms_, 250, 5000);
     for (const auto& [page, document] : documents_) {
         (void)document;
         if (auto* editor = dynamic_cast<wxStyledTextCtrl*>(page)) ApplyEditorSettings(editor);
@@ -2064,6 +2582,7 @@ void MainFrame::SaveUiState() {
     if (!ui_config_) return;
     ui_config_->Write("AUI/Perspective", manager_.SavePerspective());
     ui_config_->Write("AUI/DpiScale", GetDPIScaleFactor());
+    ui_config_->Write("AUI/LayoutRevision", 2);
     ui_config_->Write("Workspace/Root", wxString(workspace_root_.wstring()));
     ui_config_->Write("Appearance/Theme", ui_theme_);
     ui_config_->Write("Appearance/EditorColorScheme", editor_color_scheme_);
@@ -2079,6 +2598,11 @@ void MainFrame::SaveUiState() {
     ui_config_->Write("Editor/AutoCheck", editor_auto_check_);
     ui_config_->Write("Editor/AutoSave", editor_auto_save_);
     ui_config_->Write("Editor/SyntaxHighlighting", editor_syntax_highlighting_);
+    ui_config_->Write("Editor/InsertSpaces", editor_insert_spaces_);
+    ui_config_->Write("Editor/ShowWhitespace", editor_show_whitespace_);
+    ui_config_->Write("Editor/HighlightLine", editor_highlight_line_);
+    ui_config_->Write("Editor/ClearConsole", editor_clear_console_);
+    ui_config_->Write("Editor/AutoCheckDelayMs", editor_auto_check_delay_ms_);
     ui_config_->Write("Toolchain/Mode", toolchain_mode_);
     ui_config_->Write("Toolchain/WslDistribution", wsl_distribution_);
     ui_config_->Flush();
@@ -2121,11 +2645,11 @@ void MainFrame::ApplyDpiMetrics(double scale_ratio) {
 #ifndef __WXMSW__
         SetIcon(MakeApplicationIcon(FromDIP(wxSize(32, 32))));
 #endif
-        notebook_->SetTabCtrlHeight(FromDIP(compact_mode_ ? 26 : 30));
-        project_->SetFont(wxFontInfo(compact_mode_ ? 8 : 9).FaceName("Segoe UI"));
-        project_->SetIndent(FromDIP(compact_mode_ ? 16 : 18));
-        project_->SetSpacing(FromDIP(compact_mode_ ? 2 : 4));
-        toolbar_->SetMargins(FromDIP(compact_mode_ ? 7 : 10), FromDIP(compact_mode_ ? 2 : 4));
+        notebook_->SetTabCtrlHeight(FromDIP(compact_mode_ ? 30 : 34));
+        project_->SetFont(wxFontInfo(compact_mode_ ? 8 : 10).FaceName("Segoe UI"));
+        project_->SetIndent(FromDIP(compact_mode_ ? 16 : 20));
+        project_->SetSpacing(FromDIP(compact_mode_ ? 2 : 5));
+        toolbar_->SetMargins(FromDIP(compact_mode_ ? 7 : 12), FromDIP(compact_mode_ ? 2 : 4));
         problems_->SetColumnWidth(0, FromDIP(220));
         problems_->SetColumnWidth(1, FromDIP(65));
         problems_->SetColumnWidth(2, FromDIP(75));
@@ -2180,22 +2704,15 @@ void MainFrame::RebuildDpiAssets() {
 
     if (toolbar_) {
         const wxSize toolbar_bitmap_size = FromDIP(wxSize(
-            compact_mode_ ? 16 : 18, compact_mode_ ? 16 : 18));
+            compact_mode_ ? 16 : 20, compact_mode_ ? 16 : 20));
         toolbar_->SetToolBitmapSize(toolbar_bitmap_size);
-        toolbar_->SetToolBitmap(ID_New, wxArtProvider::GetBitmapBundle(wxART_NEW, wxART_TOOLBAR, toolbar_bitmap_size));
-        toolbar_->SetToolBitmap(ID_Open, wxArtProvider::GetBitmapBundle(wxART_FILE_OPEN, wxART_TOOLBAR, toolbar_bitmap_size));
-        toolbar_->SetToolBitmap(ID_Save, wxArtProvider::GetBitmapBundle(wxART_FILE_SAVE, wxART_TOOLBAR, toolbar_bitmap_size));
-        toolbar_->SetToolBitmap(ID_Run, wxArtProvider::GetBitmapBundle(wxART_GO_FORWARD, wxART_TOOLBAR, toolbar_bitmap_size));
-        toolbar_->SetToolBitmap(ID_Stop, wxArtProvider::GetBitmapBundle(wxART_STOP, wxART_TOOLBAR, toolbar_bitmap_size));
-        toolbar_->SetToolBitmap(ID_Check, wxArtProvider::GetBitmapBundle(wxART_TICK_MARK, wxART_TOOLBAR, toolbar_bitmap_size));
-        toolbar_->SetToolBitmap(ID_Build, wxArtProvider::GetBitmapBundle(wxART_EXECUTABLE_FILE, wxART_TOOLBAR, toolbar_bitmap_size));
-        toolbar_->SetToolBitmap(ID_Assembly, wxArtProvider::GetBitmapBundle(wxART_REPORT_VIEW, wxART_TOOLBAR, toolbar_bitmap_size));
-        toolbar_->SetToolBitmap(ID_Tests, wxArtProvider::GetBitmapBundle(wxART_LIST_VIEW, wxART_TOOLBAR, toolbar_bitmap_size));
-        toolbar_->SetToolBitmap(ID_Benchmarks, wxArtProvider::GetBitmapBundle(wxART_TIP, wxART_TOOLBAR, toolbar_bitmap_size));
-        toolbar_->SetToolBitmap(ID_FindInFiles, wxArtProvider::GetBitmapBundle(wxART_FIND, wxART_TOOLBAR, toolbar_bitmap_size));
-        toolbar_->SetToolBitmap(ID_QuickOpen, wxArtProvider::GetBitmapBundle(wxART_FOLDER_OPEN, wxART_TOOLBAR, toolbar_bitmap_size));
-        toolbar_->SetToolBitmap(ID_CommandPalette, wxArtProvider::GetBitmapBundle(wxART_HELP, wxART_TOOLBAR, toolbar_bitmap_size));
+        const auto placeholder = wxBitmapBundle::FromBitmap(
+            MakeToolbarPlaceholder(toolbar_bitmap_size));
+        for (const int id : {ID_New, ID_Open, ID_Save, ID_FindInFiles,
+                             ID_QuickOpen, ID_CommandPalette, ID_Run})
+            toolbar_->SetToolBitmap(id, placeholder);
         toolbar_->Realize();
+        toolbar_->Refresh();
     }
 }
 
@@ -2208,26 +2725,33 @@ void MainFrame::BuildMenus() {
     file->Append(ID_Save, "&Save\tCtrl+S");
     file->Append(ID_SaveAs, "Save &As...");
     file->Append(ID_SaveAll, "Save A&ll\tCtrl+Shift+S");
-    file->Append(ID_ReopenClosedTab, "Reopen Closed &Tab");
+    file->Append(ID_ReopenClosedTab, "&Reopen Closed Tab");
+    file->AppendSeparator();
+    file->Append(ID_CloseTabMenu, "&Close Tab\tCtrl+W");
+    file->Append(ID_CloseOtherTabs, "Close Other Tabs");
+    file->Append(ID_CloseAll, "Close All Tabs");
     file->AppendSeparator();
     file->Append(wxID_EXIT, "E&xit");
     auto* menu_bar = new wxMenuBar();
     menu_bar->Append(file, "&File");
     auto* project = new wxMenu();
     project->Append(ID_OpenProject, "Open &Folder...\tCtrl+Shift+O");
+    project->AppendSeparator();
+    project->Append(ID_FindInFiles, "Find &in Files...\tCtrl+Shift+F");
+    project->Append(ID_CancelSearch, "Cancel Find in Files");
+    project->AppendSeparator();
+    project->Append(ID_Tests, "Run &Tests\tCtrl+T");
+    project->Append(ID_Benchmarks, "Run &Benchmarks\tCtrl+Shift+T");
+    project->Append(ID_Doctor, "Toolchain &Doctor");
     menu_bar->Append(project, "&Project");
     auto* edit = new wxMenu();
     edit->Append(ID_Find, "&Find...\tCtrl+F");
     edit->Append(ID_Replace, "&Replace...\tCtrl+H");
     edit->Append(ID_FindNextCommand, "Find &Next\tF3");
     edit->Append(ID_FindPreviousCommand, "Find Pre&vious\tShift+F3");
-    edit->Append(ID_FindInFiles, "Find in &Files...\tCtrl+Shift+F");
-    edit->Append(ID_CancelSearch, "Cancel Find in Files");
-    edit->Append(ID_GoToLine, "Go to &Line...\tCtrl+G");
+    edit->AppendSeparator();
+    edit->Append(ID_GoToLine, "&Go to Line...\tCtrl+G");
     edit->Append(ID_QuickOpen, "Quick &Open...\tCtrl+P");
-    edit->Append(ID_CloseTabMenu, "Close &Tab\tCtrl+W");
-    edit->Append(ID_CloseOtherTabs, "Close Other Tabs");
-    edit->Append(ID_CloseAll, "Close All Tabs");
     menu_bar->Append(edit, "&Edit");
     auto* run = new wxMenu();
     run->Append(ID_Run, "&Run\tF5");
@@ -2235,24 +2759,22 @@ void MainFrame::BuildMenus() {
     run->Append(ID_Build, "&Build\tCtrl+B");
     run->Append(ID_Assembly, "Show generated &ASM");
     run->AppendSeparator();
-    run->Append(ID_Tests, "Run &Tests\tCtrl+T");
-    run->Append(ID_Benchmarks, "Run &Benchmarks\tCtrl+Shift+T");
-    run->Append(ID_Doctor, "Toolchain &Doctor");
-    run->Append(ID_Stop, "S&top\tShift+F5");
+    run->Append(ID_Stop, "&Stop\tShift+F5");
     menu_bar->Append(run, "&Run");
     auto* view = new wxMenu();
-    view->AppendCheckItem(ID_ToggleProjectPane, "Project Tool Window");
-    view->AppendCheckItem(ID_ToggleOutputPane, "Run / Output Tool Window");
+    view->AppendCheckItem(ID_ToggleProjectPane, "&Project Tool Window");
+    view->AppendCheckItem(ID_ToggleOutputPane, "&Run / Output Tool Window");
     view->AppendSeparator();
-    view->Append(ID_ResetLayout, "Restore Default Layout");
+    view->Append(ID_CommandPalette, "Command &Palette...\tCtrl+Shift+P");
+    view->AppendSeparator();
+    view->Append(ID_ResetLayout, "&Restore Default Layout");
     menu_bar->Append(view, "&View");
     auto* settings = new wxMenu();
-    settings->Append(ID_SetupWizard, "First Launch Setup...");
-    settings->AppendSeparator();
     settings->Append(ID_Settings, "&Settings...");
+    settings->AppendSeparator();
+    settings->Append(ID_SetupWizard, "First Launch Setup...");
     menu_bar->Append(settings, "&Settings");
     auto* help = new wxMenu();
-    help->Append(ID_CommandPalette, "Command &Palette...\tCtrl+Shift+P");
     help->Append(ID_QuickReference, "RBL Quick &Reference\tF1");
     help->AppendSeparator();
     help->Append(ID_About, "&About RBL Studio");
@@ -2289,8 +2811,9 @@ void MainFrame::BuildLayout() {
         wxAUI_NB_TOP | wxAUI_NB_TAB_SPLIT | wxAUI_NB_TAB_MOVE |
         wxAUI_NB_SCROLL_BUTTONS | wxAUI_NB_CLOSE_ON_ALL_TABS |
         wxAUI_NB_MIDDLE_CLICK_CLOSE | wxBORDER_NONE);
+    ApplyNotebookDockArt(*notebook_, palette);
     notebook_->SetArtProvider(new ThemeTabArt(palette, compact_mode_));
-    notebook_->SetTabCtrlHeight(FromDIP(compact_mode_ ? 26 : 30));
+    notebook_->SetTabCtrlHeight(FromDIP(compact_mode_ ? 30 : 34));
     notebook_->SetBackgroundColour(panel);
     notebook_->SetForegroundColour(foreground);
 
@@ -2298,9 +2821,9 @@ void MainFrame::BuildLayout() {
         wxTR_HAS_BUTTONS | wxTR_LINES_AT_ROOT | wxTR_SINGLE | wxBORDER_NONE);
     project_->SetBackgroundColour(panel);
     project_->SetForegroundColour(foreground);
-    project_->SetFont(wxFontInfo(9).FaceName("Segoe UI"));
-    project_->SetIndent(FromDIP(18));
-    project_->SetSpacing(FromDIP(4));
+    project_->SetFont(wxFontInfo(10).FaceName("Segoe UI"));
+    project_->SetIndent(FromDIP(20));
+    project_->SetSpacing(FromDIP(5));
     const auto root_path = workspace_root_;
     const auto root_item = project_->AddRoot(PathLabel(root_path), 0, 0,
         new ProjectPathData(root_path));
@@ -2309,37 +2832,32 @@ void MainFrame::BuildLayout() {
     project_->AppendItem(root_item, "...", 1, 1);
 
     toolbar_ = new wxAuiToolBar(this, wxID_ANY, wxDefaultPosition, wxDefaultSize,
-        wxAUI_TB_DEFAULT_STYLE | wxAUI_TB_TEXT | wxAUI_TB_OVERFLOW);
-    const wxSize toolbar_bitmap_size = FromDIP(wxSize(18, 18));
+        wxAUI_TB_DEFAULT_STYLE | wxAUI_TB_TEXT);
+    const wxSize toolbar_bitmap_size = FromDIP(wxSize(20, 20));
     toolbar_->SetToolBitmapSize(toolbar_bitmap_size);
-    toolbar_->SetFont(wxFontInfo(9).FaceName("Segoe UI"));
+    toolbar_->SetFont(wxFontInfo(10).FaceName("Segoe UI"));
     toolbar_->SetBackgroundColour(panel);
     toolbar_->SetForegroundColour(foreground);
     toolbar_->SetArtProvider(new DarkToolBarArt(palette));
-    toolbar_->SetMargins(FromDIP(10), FromDIP(4));
-    const auto add_tool = [this, toolbar_bitmap_size](int id, const wxString& label, const wxArtID& art,
+    toolbar_->SetMargins(FromDIP(12), FromDIP(1));
+    const auto add_tool = [this, toolbar_bitmap_size](int id, const wxString& label,
                                  const wxString& help) {
-        toolbar_->AddTool(id, label,
-            wxArtProvider::GetBitmapBundle(art, wxART_TOOLBAR, toolbar_bitmap_size), help);
+        toolbar_->AddTool(id, label, wxBitmapBundle::FromBitmap(
+            MakeToolbarPlaceholder(toolbar_bitmap_size)), help);
     };
-    add_tool(ID_New, "New", wxART_NEW, "New file (Ctrl+N)");
-    add_tool(ID_Open, "Open", wxART_FILE_OPEN, "Open file (Ctrl+O)");
-    add_tool(ID_Save, "Save", wxART_FILE_SAVE, "Save current file (Ctrl+S)");
+    add_tool(ID_New, "New", "New file (Ctrl+N)");
+    add_tool(ID_Open, "Open", "Open file (Ctrl+O)");
+    add_tool(ID_Save, "Save", "Save current file (Ctrl+S)");
     toolbar_->AddSeparator();
-    add_tool(ID_Run, "Run", wxART_GO_FORWARD, "Run current RBL file (F5)");
-    add_tool(ID_Stop, "Stop", wxART_STOP, "Stop active task");
-    add_tool(ID_Check, "Check", wxART_TICK_MARK, "Check RBL syntax");
-    add_tool(ID_Build, "Build", wxART_EXECUTABLE_FILE, "Build current RBL file");
-    toolbar_->AddSeparator();
-    add_tool(ID_Assembly, "ASM", wxART_REPORT_VIEW, "View generated assembly");
-    add_tool(ID_Tests, "Tests", wxART_LIST_VIEW, "Run RBL test suite");
-    add_tool(ID_Benchmarks, "Bench", wxART_TIP, "Run benchmarks");
-    toolbar_->AddSeparator();
-    add_tool(ID_FindInFiles, "Search", wxART_FIND, "Find in project files");
-    add_tool(ID_QuickOpen, "Quick Open", wxART_FOLDER_OPEN, "Quickly open a project file");
-    add_tool(ID_CommandPalette, "Commands", wxART_HELP, "Open command palette");
+    add_tool(ID_FindInFiles, "Search", "Find in project files");
+    add_tool(ID_QuickOpen, "Quick Open", "Quickly open a project file");
+    add_tool(ID_CommandPalette, "Commands", "Open command palette");
+    // Run controls right-aligned, PyCharm-style, separated from navigation.
     toolbar_->AddStretchSpacer();
-        toolbar_->AddLabel(wxID_ANY, "RBL 0.8.1", FromDIP(88));
+    // Single smart run/stop tool on the right; Check/Build/ASM/Tests/
+    // Benchmarks remain available from the Run menu (Run itself checks
+    // and builds before executing).
+    add_tool(ID_Run, "Run", "Run current RBL file (F5)");
     toolbar_->Realize();
 
     auto* output_panel = new wxPanel(this);
@@ -2347,8 +2865,9 @@ void MainFrame::BuildLayout() {
     auto* output_sizer = new wxBoxSizer(wxVERTICAL);
     output_tabs_ = new wxAuiNotebook(output_panel, wxID_ANY, wxDefaultPosition, wxDefaultSize,
         wxAUI_NB_TOP | wxAUI_NB_SCROLL_BUTTONS | wxBORDER_NONE);
+    ApplyNotebookDockArt(*output_tabs_, palette);
     output_tabs_->SetArtProvider(new ThemeTabArt(palette, compact_mode_));
-    output_tabs_->SetTabCtrlHeight(FromDIP(compact_mode_ ? 24 : 26));
+    output_tabs_->SetTabCtrlHeight(FromDIP(compact_mode_ ? 22 : 24));
     output_tabs_->SetBackgroundColour(panel);
     output_tabs_->SetForegroundColour(foreground);
     output_tabs_->SetFont(wxFontInfo(9).FaceName("Segoe UI"));
@@ -2356,33 +2875,46 @@ void MainFrame::BuildLayout() {
     console_panel->SetBackgroundColour(panel);
     auto* console_sizer = new wxBoxSizer(wxVERTICAL);
     output_ = new wxTextCtrl(console_panel, wxID_ANY, wxEmptyString, wxDefaultPosition,
-        wxDefaultSize, wxTE_MULTILINE | wxTE_READONLY | wxTE_RICH2 | wxHSCROLL | wxBORDER_NONE);
+        wxDefaultSize, wxTE_MULTILINE | wxTE_RICH2 | wxTE_NOHIDESEL | wxBORDER_NONE);
+#ifdef _WIN32
+    if (output_->GetHWND()) {
+        // wxMSW forces ES_DISABLENOSCROLL onto rich multiline edits to work
+        // around its ECO_NOHIDESEL toggle. With wxTE_NOHIDESEL that toggle
+        // is skipped, so the console can hide its scrollbar while text fits.
+        const HWND console_hwnd = static_cast<HWND>(output_->GetHWND());
+        const LONG_PTR style = ::GetWindowLongPtrW(console_hwnd, GWL_STYLE);
+        if (style & ES_DISABLENOSCROLL) {
+            ::SetWindowLongPtrW(console_hwnd, GWL_STYLE,
+                style & ~static_cast<LONG_PTR>(ES_DISABLENOSCROLL));
+            ::SetWindowPos(console_hwnd, nullptr, 0, 0, 0, 0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+        }
+        ::ShowScrollBar(console_hwnd, SB_VERT, FALSE);
+    }
+#endif
     output_->SetBackgroundColour(palette.output);
     output_->SetForegroundColour(foreground);
     output_->SetFont(wxFontInfo(9).Family(wxFONTFAMILY_TELETYPE));
     output_->SetDefaultStyle(wxTextAttr(foreground, palette.output,
         wxFontInfo(9).Family(wxFONTFAMILY_TELETYPE)));
-    auto* input_sizer = new wxBoxSizer(wxHORIZONTAL);
-    input_ = new wxTextCtrl(console_panel, ID_Stdin, wxEmptyString, wxDefaultPosition,
-        wxDefaultSize, wxTE_PROCESS_ENTER | wxBORDER_NONE);
-    input_->SetHint("Program input - type a line and press Enter");
-    input_->SetBackgroundColour(panel_alt);
-    input_->SetForegroundColour(foreground);
-    input_->SetFont(wxFontInfo(9).FaceName("Segoe UI"));
-    send_button_ = new wxButton(console_panel, ID_SendStdin, "Send");
-    eof_button_ = new wxButton(console_panel, ID_StdinEof, "EOF");
-    send_button_->SetBackgroundColour(palette.accent);
-    send_button_->SetForegroundColour(*wxWHITE);
-    eof_button_->SetBackgroundColour(panel_alt);
-    eof_button_->SetForegroundColour(foreground);
-    input_->Disable();
-    send_button_->Disable();
-    eof_button_->Disable();
-    input_sizer->Add(input_, 1, wxEXPAND | wxRIGHT, FromDIP(6));
-    input_sizer->Add(send_button_, 0, wxEXPAND | wxRIGHT, FromDIP(4));
-    input_sizer->Add(eof_button_, 0, wxEXPAND);
-    console_sizer->Add(output_, 1, wxEXPAND | wxALL, FromDIP(4));
-    console_sizer->Add(input_sizer, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(4));
+    // The console itself is the stdin editor while a Run task waits for
+    // input: Enter submits the last line, Ctrl+D sends EOF. History stays
+    // immutable via the snapshot guard below.
+    output_->SetEditable(false);
+    output_->Bind(wxEVT_KEY_DOWN, [this](wxKeyEvent& event) {
+        if (console_stdin_editable_) {
+            if (event.GetKeyCode() == WXK_RETURN) { SubmitConsoleLine(); return; }
+            const bool control_d = event.ControlDown()
+                && (event.GetUnicodeKey() == 4 || event.GetKeyCode() == WXK_DELETE);
+            if (control_d) { SendStdinEof(); return; }
+        }
+        event.Skip();
+    });
+    output_->Bind(wxEVT_CHAR, [this](wxKeyEvent& event) {
+        if (console_stdin_editable_ && event.GetUnicodeKey() == 4) { SendStdinEof(); return; }
+        event.Skip();
+    });
+    console_sizer->Add(output_, 1, wxEXPAND | wxALL, FromDIP(1));
     console_panel->SetSizer(console_sizer);
     problems_ = new wxListCtrl(output_tabs_, ID_Diagnostics, wxDefaultPosition, wxDefaultSize,
         wxLC_REPORT | wxLC_SINGLE_SEL | wxBORDER_NONE);
@@ -2426,7 +2958,7 @@ void MainFrame::BuildLayout() {
         fit_result_column(list);
     });
     output_tabs_->AddPage(search_results_, "Search", false);
-    output_sizer->Add(output_tabs_, 1, wxEXPAND | wxALL, FromDIP(2));
+    output_sizer->Add(output_tabs_, 1, wxEXPAND | wxALL, FromDIP(1));
     output_panel->SetSizer(output_sizer);
 
     find_panel_ = new wxPanel(this, wxID_ANY);
@@ -2463,6 +2995,12 @@ void MainFrame::BuildLayout() {
     replace_row->Add(replace_all_button, 0, wxRIGHT, FromDIP(10));
     find_match_case_ = new wxCheckBox(find_panel_, wxID_ANY, "Match case");
     replace_row->Add(find_match_case_, 0, wxALIGN_CENTER_VERTICAL);
+    find_whole_word_ = new wxCheckBox(find_panel_, wxID_ANY, "Whole word");
+    replace_row->Add(find_whole_word_, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP(6));
+    find_regex_ = new wxCheckBox(find_panel_, wxID_ANY, "Regex");
+    replace_row->Add(find_regex_, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP(6));
+    find_in_selection_ = new wxCheckBox(find_panel_, wxID_ANY, "In selection");
+    replace_row->Add(find_in_selection_, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP(6));
     find_layout->Add(replace_row, 0,
         wxEXPAND | wxLEFT | wxRIGHT | wxTOP | wxBOTTOM, FromDIP(8));
     find_panel_->SetSizer(find_layout);
@@ -2482,20 +3020,39 @@ void MainFrame::BuildLayout() {
         manager_.Update();
         if (auto* editor = CurrentEditor()) editor->SetFocus();
     });
+    auto hide_find_on_escape = [this](wxKeyEvent& event) {
+        if (event.GetKeyCode() == WXK_ESCAPE) {
+            manager_.GetPane("find-pane").Hide();
+            manager_.Update();
+            if (auto* editor = CurrentEditor()) editor->SetFocus();
+        } else {
+            event.Skip();
+        }
+    };
+    find_query_->Bind(wxEVT_KEY_DOWN, hide_find_on_escape);
+    replace_query_->Bind(wxEVT_KEY_DOWN, hide_find_on_escape);
+    find_panel_->Bind(wxEVT_CHAR_HOOK, hide_find_on_escape);
 
-    manager_.AddPane(toolbar_, wxAuiPaneInfo().Name("main-toolbar").ToolbarPane()
-        .Top().Row(0).Position(0).Gripper(false).DockFixed(true)
-        .CloseButton(false).MaximizeButton(false));
-    manager_.AddPane(project_, wxAuiPaneInfo().Name("project-pane").Left().Caption("PROJECT")
-        .MinSize(FromDIP(wxSize(190, 180))).BestSize(FromDIP(wxSize(260, 500)))
+    auto toolbar_pane = wxAuiPaneInfo().Name("main-toolbar").ToolbarPane()
+        .Top().Row(0).Position(0).BestSize(FromDIP(wxSize(3000, compact_mode_ ? 38 : 42))).MinSize(FromDIP(wxSize(-1, compact_mode_ ? 38 : 42))).MaxSize(FromDIP(wxSize(-1, compact_mode_ ? 38 : 42))).Gripper(false).DockFixed(true)
+        .CloseButton(false).MaximizeButton(false);
+    manager_.AddPane(toolbar_, toolbar_pane);
+    manager_.AddPane(project_, wxAuiPaneInfo().Name("project-pane").Left().Caption("Project")
+        .MinSize(FromDIP(wxSize(220, 180))).BestSize(FromDIP(wxSize(310, 500)))
         .CloseButton(false).MaximizeButton(true));
     manager_.AddPane(notebook_, wxAuiPaneInfo().Name("editor-pane").CenterPane().PaneBorder(false));
-    manager_.AddPane(output_panel, wxAuiPaneInfo().Name("output-pane").Bottom().Caption("RUN / OUTPUT")
-        .MinSize(FromDIP(wxSize(300, 100))).BestSize(FromDIP(wxSize(-1, 190)))
-        .CloseButton(true).MaximizeButton(true));
-    manager_.AddPane(find_panel_, wxAuiPaneInfo().Name("find-pane").Bottom().Row(1).Caption("FIND / REPLACE")
+    manager_.AddPane(output_panel, wxAuiPaneInfo().Name("output-pane").Bottom().Row(1).Caption("Run")
+        .CaptionVisible(false)
+        .MinSize(FromDIP(wxSize(300, 90))).BestSize(FromDIP(wxSize(-1, 96)))
+        .MaxSize(FromDIP(wxSize(-1, 220)))
+        .CloseButton(false).MaximizeButton(false));
+    manager_.AddPane(find_panel_, wxAuiPaneInfo().Name("find-pane").Bottom().Row(2).Caption("Find / Replace")
         .MinSize(FromDIP(wxSize(650, 76))).BestSize(FromDIP(wxSize(-1, 112)))
         .Hide().CloseButton(true).MaximizeButton(false));
+    manager_.AddPane(status_panel_, wxAuiPaneInfo().Name("status-pane").Bottom().Row(0)
+        .CaptionVisible(false)
+        .Gripper(false).DockFixed(true).CloseButton(false).MaximizeButton(false).PaneBorder(false)
+        .MinSize(FromDIP(wxSize(-1, 24))).BestSize(FromDIP(wxSize(-1, 24))).Fixed().Movable(false).Floatable(false));
     manager_.Update();
     default_layout_ = manager_.SavePerspective();
     RebuildDpiAssets();
@@ -2504,6 +3061,12 @@ void MainFrame::BuildLayout() {
 void MainFrame::ConfigureEditor(wxStyledTextCtrl* editor) {
     const auto palette = rbl::wxui::PaletteForTheme(ui_theme_);
     const auto scheme = rbl::wxui::ColorSchemeForName(editor_color_scheme_);
+#ifdef _WIN32
+    // New editors must get the dark scrollbars at creation, not only after
+    // the next theme change.
+    if (editor->GetHWND())
+        ::SetWindowTheme(editor->GetHWND(), palette.name == "RBL Light" ? L"" : L"DarkMode_Explorer", nullptr);
+#endif
     editor->SetLexer(wxSTC_LEX_CONTAINER);
     editor->SetCodePage(wxSTC_CP_UTF8);
     editor->SetTabWidth(editor_tab_size_);
@@ -2511,7 +3074,9 @@ void MainFrame::ConfigureEditor(wxStyledTextCtrl* editor) {
     editor->SetUseTabs(false);
     editor->SetTabIndents(true);
     editor->SetBackSpaceUnIndents(true);
-    editor->SetIndentationGuides(editor_indent_guides_ ? wxSTC_IV_LOOKBOTH : wxSTC_IV_NONE);
+    // Native Scintilla guides only sit on indent multiples inside whitespace
+    // and inherit the text colour; DrawBlockGuides paints block scopes instead.
+    editor->SetIndentationGuides(wxSTC_IV_NONE);
     editor->SetViewEOL(false);
     editor->SetViewWhiteSpace(wxSTC_WS_INVISIBLE);
     editor->SetMarginType(0, wxSTC_MARGIN_NUMBER);
@@ -2530,16 +3095,16 @@ void MainFrame::ConfigureEditor(wxStyledTextCtrl* editor) {
     editor->SetProperty("fold", "1");
     editor->SetFoldFlags(wxSTC_FOLDFLAG_LINEBEFORE_CONTRACTED |
                          wxSTC_FOLDFLAG_LINEAFTER_CONTRACTED);
-    editor->SetFoldMarginColour(true, palette.editor);
-    editor->SetFoldMarginHiColour(true, palette.editor);
-    editor->SetCaretLineVisible(true);
+    editor->SetFoldMarginColour(true, palette.surface_alt);
+    editor->SetFoldMarginHiColour(true, palette.surface_alt);
+    editor->SetCaretLineVisible(editor_highlight_line_);
     editor->SetCaretLineBackground(palette.caret_line);
     editor->StyleSetFont(wxSTC_STYLE_DEFAULT, wxFontInfo(editor_font_size_).Family(wxFONTFAMILY_TELETYPE));
     editor->StyleSetForeground(wxSTC_STYLE_DEFAULT, palette.text);
     editor->StyleSetBackground(wxSTC_STYLE_DEFAULT, palette.editor);
     editor->StyleClearAll();
     editor->StyleSetForeground(wxSTC_STYLE_LINENUMBER, palette.muted);
-    editor->StyleSetBackground(wxSTC_STYLE_LINENUMBER, palette.editor);
+    editor->StyleSetBackground(wxSTC_STYLE_LINENUMBER, palette.surface_alt);
     editor->StyleSetFont(wxSTC_STYLE_LINENUMBER,
         wxFontInfo(std::max(8, editor_font_size_ - 1)).Family(wxFONTFAMILY_TELETYPE));
     editor->StyleSetForeground(RblKeyword, scheme.keyword);
@@ -2556,8 +3121,8 @@ void MainFrame::ConfigureEditor(wxStyledTextCtrl* editor) {
     editor->SetSelBackground(true, palette.selection);
     editor->SetCaretForeground(palette.text);
     editor->SetWhitespaceForeground(true, palette.muted);
-    editor->SetFoldMarginColour(true, palette.editor);
-    editor->SetFoldMarginHiColour(true, palette.editor);
+    editor->SetFoldMarginColour(true, palette.surface_alt);
+    editor->SetFoldMarginHiColour(true, palette.surface_alt);
     editor->SetScrollWidthTracking(true);
     editor->SetScrollWidth(1);
     editor->SetUndoCollection(true);
@@ -2575,16 +3140,29 @@ void MainFrame::ConfigureEditor(wxStyledTextCtrl* editor) {
     editor->Bind(wxEVT_STC_SAVEPOINTREACHED, &MainFrame::OnEditorSavePoint, this);
     editor->Bind(wxEVT_STC_UPDATEUI, &MainFrame::OnEditorUpdateUi, this);
     editor->Bind(wxEVT_STC_CHARADDED, &MainFrame::OnEditorCharAdded, this);
+    editor->Bind(wxEVT_PAINT, [this, editor](wxPaintEvent& event) {
+        if (auto* rbl_editor = dynamic_cast<RblEditor*>(editor)) rbl_editor->PaintBase(event);
+        DrawBlockGuides(editor);
+    });
     editor->SetWrapMode(editor_soft_wrap_ ? wxSTC_WRAP_WORD : wxSTC_WRAP_NONE);
 }
 
 void MainFrame::ApplyEditorSettings(wxStyledTextCtrl* editor) {
     const auto palette = rbl::wxui::PaletteForTheme(ui_theme_);
+#ifdef _WIN32
+    // Theme native scrollbars/borders via the Explorer visual theme; the
+    // light palette resets to the default window theme.
+    if (editor->GetHWND())
+        ::SetWindowTheme(editor->GetHWND(), palette.name == "RBL Light" ? L"" : L"DarkMode_Explorer", nullptr);
+#endif
     const auto scheme = rbl::wxui::ColorSchemeForName(editor_color_scheme_);
     editor->SetTabWidth(editor_tab_size_);
     editor->SetIndent(editor_tab_size_);
+    editor->SetUseTabs(!editor_insert_spaces_);
+    editor->SetViewWhiteSpace(editor_show_whitespace_ ?
+        wxSTC_WS_VISIBLEALWAYS : wxSTC_WS_INVISIBLE);
     editor->SetMarginWidth(0, editor_line_numbers_ ? FromDIP(48) : 0);
-    editor->SetIndentationGuides(editor_indent_guides_ ? wxSTC_IV_LOOKBOTH : wxSTC_IV_NONE);
+    editor->SetIndentationGuides(wxSTC_IV_NONE);
     editor->SetWrapMode(editor_soft_wrap_ ? wxSTC_WRAP_WORD : wxSTC_WRAP_NONE);
     editor->StyleSetFont(wxSTC_STYLE_DEFAULT, wxFontInfo(editor_font_size_).Family(wxFONTFAMILY_TELETYPE));
     for (int style = 0; style <= RblOperator; ++style) {
@@ -2596,7 +3174,7 @@ void MainFrame::ApplyEditorSettings(wxStyledTextCtrl* editor) {
     editor->StyleSetBackground(wxSTC_STYLE_DEFAULT, palette.editor);
     editor->StyleClearAll();
     editor->StyleSetForeground(wxSTC_STYLE_LINENUMBER, palette.muted);
-    editor->StyleSetBackground(wxSTC_STYLE_LINENUMBER, palette.editor);
+    editor->StyleSetBackground(wxSTC_STYLE_LINENUMBER, palette.surface_alt);
     if (editor_syntax_highlighting_) {
         editor->StyleSetForeground(RblKeyword, scheme.keyword);
         editor->StyleSetBold(RblKeyword, true);
@@ -2615,12 +3193,13 @@ void MainFrame::ApplyEditorSettings(wxStyledTextCtrl* editor) {
             editor->StyleSetItalic(style, false);
         }
     }
+    editor->SetCaretLineVisible(editor_highlight_line_);
     editor->SetCaretLineBackground(palette.caret_line);
     editor->SetCaretForeground(palette.text);
     editor->SetSelForeground(true, palette.selection_text);
     editor->SetSelBackground(true, palette.selection);
-    editor->SetFoldMarginColour(true, palette.editor);
-    editor->SetFoldMarginHiColour(true, palette.editor);
+    editor->SetFoldMarginColour(true, palette.surface_alt);
+    editor->SetFoldMarginHiColour(true, palette.surface_alt);
     editor->SetWhitespaceForeground(true, palette.muted);
     editor->StyleSetFont(wxSTC_STYLE_DEFAULT,
         wxFontInfo(editor_font_size_).Family(wxFONTFAMILY_TELETYPE));
@@ -2628,12 +3207,71 @@ void MainFrame::ApplyEditorSettings(wxStyledTextCtrl* editor) {
         wxFontInfo(std::max(8, editor_font_size_ - 1)).Family(wxFONTFAMILY_TELETYPE));
     for (int style = 0; style <= RblOperator; ++style)
         editor->StyleSetFont(style, wxFontInfo(editor_font_size_).Family(wxFONTFAMILY_TELETYPE));
+    editor->Refresh();
+}
+
+void MainFrame::DrawBlockGuides(wxStyledTextCtrl* editor) {
+    if (!editor_indent_guides_ || !editor) return;
+    auto* rbl_editor = dynamic_cast<RblEditor*>(editor);
+    if (!rbl_editor) return;
+    const auto document = documents_.find(editor);
+    if (document != documents_.end() && !document->second.is_rbl) return;
+    if (rbl_editor->guides_dirty) {
+        const auto text = editor->GetTextRaw();
+        rbl_editor->block_guides = text.data()
+            ? rbl::wxui::ComputeBlockGuides(std::string_view(text.data(),
+                static_cast<std::size_t>(editor->GetTextLength())))
+            : std::vector<rbl::wxui::BlockGuide>{};
+        rbl_editor->guides_dirty = false;
+    }
+    if (rbl_editor->block_guides.empty()) return;
+    const int line_count = editor->GetLineCount();
+    if (line_count <= 1) return;
+    const int total_rows = editor->VisibleFromDocLine(line_count - 1) +
+        editor->WrapCount(line_count - 1);
+    if (total_rows <= 0) return;
+    const int top_row = std::clamp(editor->GetFirstVisibleLine(), 0, total_rows - 1);
+    const int bottom_row = std::min(total_rows - 1, top_row + editor->LinesOnScreen() + 1);
+    const int first_line = editor->DocLineFromVisible(top_row);
+    const int last_line = editor->DocLineFromVisible(bottom_row);
+    const int origin_x = editor->PointFromPosition(editor->PositionFromLine(first_line)).x;
+    const int cell_width = editor->TextWidth(wxSTC_STYLE_DEFAULT, " ");
+    if (cell_width <= 0) return;
+    const auto palette = rbl::wxui::PaletteForTheme(ui_theme_);
+    const wxColour colour = BlendColour(palette.border, palette.muted, 0.25);
+    const int client_height = editor->GetClientSize().GetHeight();
+    wxClientDC dc(editor);
+    dc.SetPen(*wxTRANSPARENT_PEN);
+    dc.SetBrush(wxBrush(colour));
+    for (const auto& block : rbl_editor->block_guides) {
+        if (block.open_line < 0 || block.close_line >= line_count) continue;
+        if (block.close_line <= first_line || block.open_line >= last_line) continue;
+        const int indent_columns = editor->GetLineIndentation(block.open_line);
+        if (indent_columns < 0) continue;
+        const int x = origin_x + indent_columns * cell_width;
+        const int from = std::max(block.open_line + 1, first_line);
+        const int to = std::min(block.close_line - 1, last_line);
+        for (int line = from; line <= to; ++line) {
+            if (!editor->GetLineVisible(line)) continue;
+            if (editor->WrapCount(line) > 1) continue;
+            const int line_start = editor->PositionFromLine(line);
+            const bool blank = editor->GetLineIndentPosition(line) >= editor->GetLineEndPosition(line);
+            if (!blank && editor->GetLineIndentation(line) <= indent_columns) continue;
+            const int y = editor->PointFromPosition(line_start).y;
+            const int height = editor->TextHeight(line);
+            if (height <= 0 || y + height <= 0 || y >= client_height) continue;
+            dc.DrawRectangle(x, y, 1, height);
+        }
+    }
 }
 
 void MainFrame::ApplyUiTheme() {
     const auto palette = rbl::wxui::PaletteForTheme(ui_theme_);
     SetBackgroundColour(palette.window);
     SetForegroundColour(palette.text);
+#ifdef _WIN32
+    ApplyNativeTitleBar(this, palette);
+#endif
     if (auto* menu_bar = GetMenuBar()) {
         menu_bar->SetBackgroundColour(palette.surface);
         menu_bar->SetForegroundColour(palette.text);
@@ -2643,6 +3281,12 @@ void MainFrame::ApplyUiTheme() {
         status->SetBackgroundColour(palette.surface);
         status->SetForegroundColour(palette.text);
         status->Refresh();
+    }
+    if (status_panel_) {
+        status_bg_ = palette.surface;
+        status_fg_ = palette.text;
+        status_panel_->SetBackgroundColour(palette.surface);
+        status_panel_->Refresh();
     }
     manager_.SetArtProvider(new FlatDockArt(palette));
     if (auto* art = manager_.GetArtProvider()) {
@@ -2660,35 +3304,66 @@ void MainFrame::ApplyUiTheme() {
     if (notebook_) {
         notebook_->SetBackgroundColour(palette.surface);
         notebook_->SetForegroundColour(palette.text);
+        ApplyNotebookDockArt(*notebook_, palette);
         notebook_->SetArtProvider(new ThemeTabArt(palette, compact_mode_));
-        notebook_->SetTabCtrlHeight(FromDIP(compact_mode_ ? 26 : 30));
+        notebook_->SetTabCtrlHeight(FromDIP(compact_mode_ ? 30 : 34));
     }
     if (project_) {
         project_->SetBackgroundColour(palette.surface);
         project_->SetForegroundColour(palette.text);
-        project_->SetFont(wxFontInfo(compact_mode_ ? 8 : 9).FaceName("Segoe UI"));
-        project_->SetIndent(FromDIP(compact_mode_ ? 16 : 18));
-        project_->SetSpacing(FromDIP(compact_mode_ ? 2 : 4));
+        project_->SetFont(wxFontInfo(compact_mode_ ? 8 : 10).FaceName("Segoe UI"));
+        project_->SetIndent(FromDIP(compact_mode_ ? 16 : 20));
+        project_->SetSpacing(FromDIP(compact_mode_ ? 2 : 5));
         const auto root = project_->GetRootItem();
-        if (root.IsOk()) project_->SetItemTextColour(root, palette.accent);
+        if (root.IsOk()) {
+            project_->SetItemTextColour(root, palette.accent);
+            std::vector<wxTreeItemId> pending{root};
+            while (!pending.empty()) {
+                const auto parent = pending.back();
+                pending.pop_back();
+                wxTreeItemIdValue cookie;
+                for (auto child = project_->GetFirstChild(parent, cookie); child.IsOk();
+                     child = project_->GetNextChild(parent, cookie)) {
+                    if (auto* data = dynamic_cast<ProjectPathData*>(project_->GetItemData(child))) {
+                        const wxString ext(data->path.extension().wstring());
+                        project_->SetItemTextColour(child,
+                            ext.CmpNoCase(".rbl") == 0 ? palette.accent : palette.text);
+                    }
+                    pending.push_back(child);
+                }
+            }
+        }
         project_->Refresh();
     }
     if (toolbar_) {
         toolbar_->SetBackgroundColour(palette.surface);
         toolbar_->SetForegroundColour(palette.text);
         toolbar_->SetArtProvider(new DarkToolBarArt(palette, compact_mode_));
-        toolbar_->SetFont(wxFontInfo(compact_mode_ ? 8 : 9).FaceName("Segoe UI"));
-        toolbar_->SetMargins(FromDIP(compact_mode_ ? 7 : 10), FromDIP(compact_mode_ ? 2 : 4));
-        const auto toolbar_size = FromDIP(wxSize(compact_mode_ ? 16 : 18, compact_mode_ ? 16 : 18));
+        toolbar_->SetFont(wxFontInfo(compact_mode_ ? 8 : 10).FaceName("Segoe UI"));
+        toolbar_->SetMargins(FromDIP(compact_mode_ ? 7 : 12), FromDIP(1));
+        const auto toolbar_size = FromDIP(wxSize(compact_mode_ ? 16 : 20, compact_mode_ ? 16 : 20));
         toolbar_->SetToolBitmapSize(toolbar_size);
         toolbar_->Realize();
     }
     if (output_tabs_) {
         output_tabs_->SetBackgroundColour(palette.surface);
         output_tabs_->SetForegroundColour(palette.text);
+        ApplyNotebookDockArt(*output_tabs_, palette);
         output_tabs_->SetArtProvider(new ThemeTabArt(palette, compact_mode_));
-        output_tabs_->SetTabCtrlHeight(FromDIP(compact_mode_ ? 24 : 26));
-        output_tabs_->SetFont(wxFontInfo(compact_mode_ ? 8 : 9).FaceName("Segoe UI"));
+        output_tabs_->SetTabCtrlHeight(FromDIP(compact_mode_ ? 22 : 24));
+        output_tabs_->SetFont(wxFontInfo(compact_mode_ ? 8 : 10).FaceName("Segoe UI"));
+        // These two containers are local to BuildLayout, so without an update
+        // here they keep the startup palette after a theme switch.
+        if (auto* output_panel = output_tabs_->GetParent()) {
+            output_panel->SetBackgroundColour(palette.surface);
+            output_panel->Refresh();
+        }
+        if (output_tabs_->GetPageCount() > 0) {
+            if (auto* console_panel = output_tabs_->GetPage(0)) {
+                console_panel->SetBackgroundColour(palette.surface);
+                console_panel->Refresh();
+            }
+        }
     }
     if (output_) {
         output_->SetBackgroundColour(palette.output);
@@ -2698,19 +3373,6 @@ void MainFrame::ApplyUiTheme() {
             wxFontInfo(compact_mode_ ? 8 : 9).Family(wxFONTFAMILY_TELETYPE)));
         if (output_->GetLastPosition() > 0)
             output_->SetStyle(0, output_->GetLastPosition(), wxTextAttr(palette.text, palette.output));
-    }
-    if (input_) {
-        input_->SetBackgroundColour(palette.surface_alt);
-        input_->SetForegroundColour(palette.text);
-        input_->SetFont(wxFontInfo(compact_mode_ ? 8 : 9).FaceName("Segoe UI"));
-    }
-    if (send_button_) {
-        send_button_->SetBackgroundColour(palette.accent);
-        send_button_->SetForegroundColour(palette.accent_text);
-    }
-    if (eof_button_) {
-        eof_button_->SetBackgroundColour(palette.surface_alt);
-        eof_button_->SetForegroundColour(palette.text);
     }
     if (problems_) {
         problems_->SetBackgroundColour(palette.output);
@@ -2746,16 +3408,44 @@ void MainFrame::ApplyUiTheme() {
         }
         find_panel_->Refresh();
     }
+#ifdef _WIN32
+    // Same native-theme treatment for the remaining stock controls whose
+    // scrollbars/headers/lines ignore wx colours (list/tree/rich edit).
+    {
+        const wchar_t* native_theme = palette.name == "RBL Light" ? L"" : L"DarkMode_Explorer";
+        auto apply_native_theme = [&](wxWindow* window) {
+            if (window && window->GetHWND())
+                ::SetWindowTheme(window->GetHWND(), native_theme, nullptr);
+        };
+        apply_native_theme(output_);
+        apply_native_theme(problems_);
+        apply_native_theme(search_results_);
+        apply_native_theme(project_);
+        apply_native_theme(notebook_);
+        apply_native_theme(find_query_);
+        apply_native_theme(replace_query_);
+    }
+#endif
     for (const auto& [page, document] : documents_) {
         (void)document;
         if (auto* editor = dynamic_cast<wxStyledTextCtrl*>(page)) ApplyEditorSettings(editor);
     }
     RebuildDpiAssets();
-    manager_.GetPane("project-pane").MinSize(FromDIP(wxSize(compact_mode_ ? 160 : 190,
+    manager_.GetPane("project-pane").MinSize(FromDIP(wxSize(compact_mode_ ? 180 : 220,
         compact_mode_ ? 150 : 180)));
-    manager_.GetPane("output-pane").MinSize(FromDIP(wxSize(compact_mode_ ? 260 : 300, 100)));
+    manager_.GetPane("output-pane").MinSize(FromDIP(wxSize(compact_mode_ ? 260 : 300,
+        compact_mode_ ? 80 : 90))).MaxSize(FromDIP(wxSize(-1, compact_mode_ ? 180 : 220)));
+    // Saved perspectives predate the status pane; keep the dock rows stable.
+    manager_.GetPane("status-pane").Row(0).CaptionVisible(false).Fixed().Movable(false).Floatable(false).Show(true).BestSize(wxSize(-1, FromDIP(24))).MinSize(FromDIP(wxSize(-1, 24))).MaxSize(FromDIP(wxSize(-1, 24)));
+    // A wide best size makes the toolbar pane take the full top row so its
+    // stretch spacer right-aligns the Run tool instead of centering it.
+    manager_.GetPane("main-toolbar").BestSize(FromDIP(wxSize(3000, compact_mode_ ? 38 : 42)))
+        .MinSize(FromDIP(wxSize(-1, compact_mode_ ? 38 : 42))).MaxSize(FromDIP(wxSize(-1, compact_mode_ ? 38 : 42)));
+    manager_.GetPane("output-pane").Row(1);
+    manager_.GetPane("find-pane").Row(2);
     manager_.Update();
     Refresh();
+    UpdateStatusExtraInfo();
     UpdateToolbarState();
 }
 
@@ -2767,14 +3457,15 @@ void MainFrame::UpdateToolbarState() {
     const bool is_rbl = has_document && found->second.is_rbl;
     const bool can_start = worker_ready_ && !task_running_ && has_document;
     const bool can_compile = can_start && is_rbl;
-    toolbar_->EnableTool(ID_Run, can_compile);
-    toolbar_->EnableTool(ID_Check, can_compile);
-    toolbar_->EnableTool(ID_Build, can_compile);
-    toolbar_->EnableTool(ID_Assembly, can_compile);
-    toolbar_->EnableTool(ID_Tests, can_start);
-    toolbar_->EnableTool(ID_Benchmarks, can_start);
-    toolbar_->EnableTool(ID_Doctor, can_start);
-    toolbar_->EnableTool(ID_Stop, task_running_);
+    // One smart tool: Run at idle, Stop while a task is active (the Run
+    // menu handler dispatches by state, see OnRun).
+    toolbar_->EnableTool(ID_Run, task_running_ ? true : can_compile);
+    if (task_running_ != run_tool_showing_stop_) {
+        run_tool_showing_stop_ = task_running_;
+        toolbar_->SetToolLabel(ID_Run, task_running_ ? "Stop" : "Run");
+        toolbar_->Realize();
+        toolbar_->Refresh();
+    }
 }
 
 void MainFrame::UpdateDocumentLimits() {
@@ -2918,6 +3609,7 @@ void MainFrame::OnEditorModified(wxStyledTextEvent& event) {
         return;
     }
     if (auto* editor = dynamic_cast<wxStyledTextCtrl*>(event.GetEventObject())) {
+        if (auto* rbl_editor = dynamic_cast<RblEditor*>(editor)) rbl_editor->guides_dirty = true;
         fold_pending_.insert(editor);
         if (editor == active_snapshot_editor_ && !diagnostics_stale_ &&
             (task_running_ || problems_->GetItemCount() != 0 ||
@@ -2960,7 +3652,7 @@ void MainFrame::OnEditorModified(wxStyledTextEvent& event) {
         if (editor && found != documents_.end() && (found->second.path.empty() ||
             wxFileName(wxString(found->second.path.wstring())).GetExt().CmpNoCase("rbl") == 0)) {
             auto_check_editor_ = editor;
-            auto_check_timer_.StartOnce(750);
+            auto_check_timer_.StartOnce(editor_auto_check_delay_ms_);
         }
     }
     event.Skip();
@@ -3067,6 +3759,63 @@ void MainFrame::OnEditorCharAdded(wxStyledTextEvent& event) {
     event.Skip();
 }
 
+void MainFrame::SetStatusText(const wxString& text, int number) {
+    wxFrame::SetStatusText(text, number);
+    if (number >= 0 && number < 4) {
+        status_texts_[number] = text;
+        if (status_panel_) status_panel_->Refresh();
+    }
+}
+
+void MainFrame::DrawStatusPanel(wxDC& dc) {
+    const wxRect rect = status_panel_->GetClientRect();
+    dc.SetBackground(wxBrush(status_bg_));
+    dc.Clear();
+    dc.SetFont(wxFontInfo(10).FaceName("Segoe UI"));
+    dc.SetTextForeground(status_fg_);
+    const int text_height = dc.GetTextExtent("Ag").y;
+    const int y = std::max(0, (rect.height - text_height) / 2);
+    const int gap = FromDIP(12);
+    // Right group, right-aligned: backend, encoding, position, state.
+    int x = rect.width - FromDIP(8);
+    for (int i : {7, 5, 3, 2}) {
+        const auto& text = status_texts_[i];
+        if (text.empty()) continue;
+        const int w = dc.GetTextExtent(text).x;
+        dc.DrawText(text, x - w, y);
+        x -= w + gap;
+    }
+    // Left: breadcrumb ellipsized from the start to fit the free width.
+    wxString left = status_texts_[1];
+    const int avail = std::max(0, x - FromDIP(8));
+    while (!left.empty() && dc.GetTextExtent(left).x > avail) {
+        if (left.size() <= 2) { left = wxChar(0x2026); break; }
+        left = wxString(wxChar(0x2026)) + left.Mid(1);
+    }
+    if (!left.empty()) dc.DrawText(left, FromDIP(8), y);
+}
+
+void MainFrame::UpdateStatusExtraInfo() {
+    auto* editor = CurrentEditor();
+    const auto found = editor ? documents_.find(editor) : documents_.end();
+    if (found != documents_.end()) {
+        const char* encoding = "UTF-8";
+        switch (found->second.encoding) {
+            case Document::Encoding::Utf8Bom: encoding = "UTF-8 BOM"; break;
+            case Document::Encoding::Utf16Le: encoding = "UTF-16LE"; break;
+            case Document::Encoding::Utf16Be: encoding = "UTF-16BE"; break;
+            case Document::Encoding::Utf8: break;
+        }
+        const char* eol = editor->GetEOLMode() == wxSTC_EOL_CRLF ? "CRLF"
+            : editor->GetEOLMode() == wxSTC_EOL_CR ? "CR" : "LF";
+        status_texts_[5] = wxString(encoding) + " " + wxChar(0x00B7) + " " + eol;
+    } else {
+        status_texts_[5].clear();
+    }
+    status_texts_[7] = worker_ready_ ? "Backend ready" : "Backend offline";
+    if (status_panel_) status_panel_->Refresh();
+}
+
 void MainFrame::UpdateDocumentTitle(wxStyledTextCtrl* editor) {
     const auto found = documents_.find(editor);
     if (found == documents_.end()) return;
@@ -3075,6 +3824,7 @@ void MainFrame::UpdateDocumentTitle(wxStyledTextCtrl* editor) {
     auto title = PageTitle(found->second.path);
     if (editor->GetModify()) title += " *";
     notebook_->SetPageText(static_cast<std::size_t>(index), title);
+    UpdateStatusExtraInfo();
 }
 
 void MainFrame::OnFoldTimer(wxTimerEvent&) {
@@ -3088,7 +3838,15 @@ void MainFrame::OnFoldTimer(wxTimerEvent&) {
 
 void MainFrame::OnAutoCheckTimer(wxTimerEvent&) {
     auto* editor = CurrentEditor();
-    if (editor && editor == auto_check_editor_ && !task_running_) StartTask("check");
+    if (editor && editor == auto_check_editor_) {
+        if (task_running_) {
+            // A task is using the worker; keep the due auto-check pending
+            // instead of dropping edits made during the long task.
+            auto_check_timer_.StartOnce(editor_auto_check_delay_ms_);
+            return;
+        }
+        StartTask("check");
+    }
     auto_check_editor_ = nullptr;
 }
 
@@ -3201,7 +3959,7 @@ void MainFrame::NewDocument() {
         AppendOutput("Tab limit reached (32). Close a document first.\n");
         return;
     }
-    auto* editor = new wxStyledTextCtrl(notebook_, wxID_ANY, wxDefaultPosition,
+    auto* editor = new RblEditor(notebook_, wxID_ANY, wxDefaultPosition,
         wxDefaultSize, wxBORDER_NONE);
     ConfigureEditor(editor);
     notebook_->AddPage(editor, "Untitled", true);
@@ -3218,7 +3976,7 @@ void MainFrame::NewTextDocument() {
         AppendOutput("Tab limit reached (32). Close a document first.\n");
         return;
     }
-    auto* editor = new wxStyledTextCtrl(notebook_, wxID_ANY, wxDefaultPosition,
+    auto* editor = new RblEditor(notebook_, wxID_ANY, wxDefaultPosition,
         wxDefaultSize, wxBORDER_NONE);
     ConfigureEditor(editor);
     notebook_->AddPage(editor, "Untitled.txt", true);
@@ -3240,7 +3998,7 @@ void MainFrame::OpenDocument() {
     OpenDocumentPath(dialog.GetPath());
 }
 
-void MainFrame::OpenDocumentPath(const wxString& selected_path,
+bool MainFrame::OpenDocumentPath(const wxString& selected_path,
                                 const FileIdentity* expected_identity) {
     std::error_code path_error;
     auto path = std::filesystem::absolute(
@@ -3248,7 +4006,7 @@ void MainFrame::OpenDocumentPath(const wxString& selected_path,
     if (path_error) {
         wxMessageBox("Could not resolve the selected file path.", "Open failed",
             wxOK | wxICON_ERROR, this);
-        return;
+        return false;
     }
     bool path_contains_reparse_point = false;
     std::error_code reparse_error;
@@ -3259,8 +4017,38 @@ void MainFrame::OpenDocumentPath(const wxString& selected_path,
             : wxString("The selected path could not be checked safely: ") +
                 wxString::FromUTF8(reparse_error.message());
         wxMessageBox(message, "Open failed", wxOK | wxICON_WARNING, this);
-        return;
+        return false;
     }
+    for (const auto& [page, document] : documents_) {
+        if (document.path == path) {
+            if (expected_identity) {
+                // Identity callers listed the file earlier; re-validate it
+                // against disk (stat only, no content read) before activating
+                // the in-memory buffer.
+                FileIdentity current_identity{};
+                std::error_code identity_error;
+#ifdef _WIN32
+                const bool identity_ok = QueryFileIdentity(path, current_identity, identity_error);
+#else
+                const bool identity_ok = QueryFileIdentityNoFollow(path, current_identity, identity_error);
+#endif
+                if (!identity_ok || !SameFileIdentity(*expected_identity, current_identity)) {
+                    wxMessageBox("The selected project entry changed since it was listed. Expand the directory again before opening it.",
+                        "Open failed", wxOK | wxICON_WARNING, this);
+                    return false;
+                }
+                if (!document.file_identity.valid ||
+                    !SameFileIdentity(*expected_identity, document.file_identity)) {
+                    wxMessageBox("The already-open document does not match the selected file identity. It was not activated.",
+                        "Open failed", wxOK | wxICON_WARNING, this);
+                    return false;
+                }
+            }
+            notebook_->SetSelection(notebook_->GetPageIndex(page));
+            return true;
+        }
+    }
+
     std::string bytes;
     FileIdentity opened_identity;
     std::error_code read_error;
@@ -3274,30 +4062,17 @@ void MainFrame::OpenDocumentPath(const wxString& selected_path,
         wxMessageBox(message, title,
             read_error == std::errc::file_too_large ? wxOK | wxICON_WARNING : wxOK | wxICON_ERROR,
             this);
-        return;
+        return false;
     }
     if (expected_identity &&
         !SameFileIdentity(*expected_identity, opened_identity)) {
         wxMessageBox("The selected project entry changed since it was listed. Expand the directory again before opening it.",
             "Open failed", wxOK | wxICON_WARNING, this);
-        return;
-    }
-    for (const auto& [page, document] : documents_) {
-        if (document.path == path) {
-            if (expected_identity &&
-                (!document.file_identity.valid ||
-                 !SameFileIdentity(*expected_identity, document.file_identity))) {
-                wxMessageBox("The already-open document does not match the selected file identity. It was not activated.",
-                    "Open failed", wxOK | wxICON_WARNING, this);
-                return;
-            }
-            notebook_->SetSelection(notebook_->GetPageIndex(page));
-            return;
-        }
+        return false;
     }
     if (notebook_->GetPageCount() >= MaxOpenTabs) {
         AppendOutput("Tab limit reached (32). Close a document first.\n");
-        return;
+        return false;
     }
     auto encoding = Document::Encoding::Utf8;
     std::string_view text_bytes(bytes);
@@ -3308,7 +4083,7 @@ void MainFrame::OpenDocumentPath(const wxString& selected_path,
         text_bytes.remove_prefix(2);
         if (!DecodeUtf16(text_bytes, true, decoded_utf16)) {
             wxMessageBox("The UTF-16 LE file contains invalid code units.", "Unsupported encoding", wxOK | wxICON_WARNING, this);
-            return;
+            return false;
         }
         text_bytes = decoded_utf16;
     } else if (text_bytes.size() >= 2 && static_cast<unsigned char>(text_bytes[0]) == 0xFE &&
@@ -3317,7 +4092,7 @@ void MainFrame::OpenDocumentPath(const wxString& selected_path,
         text_bytes.remove_prefix(2);
         if (!DecodeUtf16(text_bytes, false, decoded_utf16)) {
             wxMessageBox("The UTF-16 BE file contains invalid code units.", "Unsupported encoding", wxOK | wxICON_WARNING, this);
-            return;
+            return false;
         }
         text_bytes = decoded_utf16;
     } else if (text_bytes.size() >= 3 && static_cast<unsigned char>(text_bytes[0]) == 0xEF &&
@@ -3345,17 +4120,17 @@ void MainFrame::OpenDocumentPath(const wxString& selected_path,
     if (text_bytes.size() > MaxEditableFileBytes) {
         wxMessageBox("The decoded document exceeds the 16 MiB editor limit.",
             "File too large", wxOK | wxICON_WARNING, this);
-        return;
+        return false;
     }
     if (text_bytes.find('\0') != std::string_view::npos) {
         wxMessageBox("Files containing NUL bytes are not supported by this editor.",
                      "Unsupported file", wxOK | wxICON_WARNING, this);
-        return;
+        return false;
     }
     if (!IsValidUtf8(text_bytes)) {
         wxMessageBox("The selected file is not valid UTF-8. It was not opened or modified.",
                      "Unsupported encoding", wxOK | wxICON_WARNING, this);
-        return;
+        return false;
     }
     std::size_t open_bytes = 0;
     for (const auto& [page, document] : documents_) {
@@ -3366,9 +4141,9 @@ void MainFrame::OpenDocumentPath(const wxString& selected_path,
     if (open_bytes + text_bytes.size() > MaxOpenDocumentBytes) {
         wxMessageBox("The 64 MiB aggregate open-document budget has been reached. Close documents first.",
             "Document memory limit", wxOK | wxICON_WARNING, this);
-        return;
+        return false;
     }
-    auto* editor = new wxStyledTextCtrl(notebook_, wxID_ANY, wxDefaultPosition,
+    auto* editor = new RblEditor(notebook_, wxID_ANY, wxDefaultPosition,
         wxDefaultSize, wxBORDER_NONE);
     ConfigureEditor(editor);
     editor->SetEOLMode(eol_mode);
@@ -3387,6 +4162,7 @@ void MainFrame::OpenDocumentPath(const wxString& selected_path,
     documents_.emplace(editor, std::move(document));
     UpdateDocumentLimits();
     UpdateFolding(editor);
+    return true;
 }
 
 bool MainFrame::SaveDocument(wxWindow* page, bool save_as) {
@@ -3569,8 +4345,27 @@ bool MainFrame::SaveDocument(wxWindow* page, bool save_as) {
             if (answer != wxYES) return false;
         }
     }
-    const auto utf8 = document.editor->GetText().ToUTF8();
-    const std::string utf8_text(utf8.data(), utf8.length());
+    // Scintilla stores document text as UTF-8 already. Read that storage
+    // directly instead of round-tripping through wxString::GetText()/ToUTF8():
+    // the raw buffer owns its bytes and its lifetime is kept through the copy.
+    const int editor_text_length = document.editor->GetTextLength();
+    if (editor_text_length < 0 ||
+        static_cast<std::uint64_t>(editor_text_length) > MaxEditableFileBytes) {
+        wxMessageBox("The document exceeds the editable file-size limit.",
+            "Document memory limit", wxOK | wxICON_WARNING, this);
+        return false;
+    }
+    const auto editor_text = document.editor->GetTextRaw();
+    const auto editor_text_size = static_cast<std::size_t>(editor_text_length);
+    if ((editor_text_size != 0U && editor_text.data() == nullptr) ||
+        editor_text.length() != editor_text_size) {
+        wxMessageBox("Could not read the complete document text from the editor. The file was not changed.",
+            "Save failed", wxOK | wxICON_ERROR, this);
+        return false;
+    }
+    std::string utf8_text;
+    if (editor_text_size != 0U)
+        utf8_text.assign(editor_text.data(), editor_text_size);
     std::size_t other_document_bytes = 0;
     for (const auto& [other_page, other_document] : documents_) {
         (void)other_document;
@@ -4445,7 +5240,9 @@ void MainFrame::AppendOutput(const wxString& text, bool parse_diagnostics) {
         output_->Remove(0, remove);
         output_->SetInsertionPointEnd();
     }
+    const long insert_at = output_->GetLastPosition();
     output_->AppendText(visible);
+    ProtectConsoleRange(insert_at, output_->GetLastPosition());
 }
 
 void MainFrame::ParseDiagnostics(const wxString& text) {
@@ -4742,7 +5539,12 @@ void MainFrame::StartTask(const wxString& task) {
         diagnostics_truncated_ = false;
         output_tabs_->SetSelection(1);
     } else {
+        // Problems rows belong to the current task; non-compiler tasks parse
+        // stderr diagnostics too and must not append to a previous task's rows.
+        problems_->DeleteAllItems();
+        diagnostics_truncated_ = false;
         output_tabs_->SetSelection(0);
+        if (task == "run" && editor_clear_console_) output_->Clear();
     }
     auto* editor = CurrentEditor();
     if (!editor) return;
@@ -4771,6 +5573,7 @@ void MainFrame::StartTask(const wxString& task) {
     }
     active_request_id_ = next_request_id_++;
     task_started_ = false;
+    active_output_truncated_ = false;
     std::string source_snapshot;
     if (compiler_task) {
         source_snapshot = ToUtf8(editor->GetText());
@@ -4812,9 +5615,7 @@ void MainFrame::StartTask(const wxString& task) {
     UpdateToolbarState();
     SetStatusText("Starting " + task, 2);
     active_task_accepts_stdin_ = task == "run";
-    input_->Enable(active_task_accepts_stdin_);
-    send_button_->Enable(active_task_accepts_stdin_);
-    eof_button_->Enable(active_task_accepts_stdin_);
+    SetConsoleStdinEnabled(active_task_accepts_stdin_);
 }
 
 void MainFrame::PollWorker() {
@@ -4889,17 +5690,21 @@ void MainFrame::PollWorker() {
         if (!line.empty()) {
             const auto event_line = wxString::FromUTF8(line.data(), line.size());
             if (JsonStringField(event_line, "event") == "output") {
-                const bool parse_diagnostics = JsonBoolField(event_line, "stderr", false);
-                if (output_batch_has_channel &&
-                    parse_diagnostics != output_batch_parse_diagnostics) {
-                    flush_output_batch();
+                // Output frames carry the task request_id; drop stale frames
+                // from a previous task instead of mixing them into this one.
+                if (JsonNumberField(event_line, "request_id") == wxString::Format("%llu", static_cast<unsigned long long>(active_request_id_))) {
+                    const bool parse_diagnostics = JsonBoolField(event_line, "stderr", false);
+                    if (output_batch_has_channel &&
+                        parse_diagnostics != output_batch_parse_diagnostics) {
+                        flush_output_batch();
+                    }
+                    if (!output_batch_has_channel) {
+                        output_batch_parse_diagnostics = parse_diagnostics;
+                        output_batch_has_channel = true;
+                    }
+                    output_batch += JsonStringField(event_line, "text");
+                    if (output_batch.length() >= max_output_batch_chars) flush_output_batch();
                 }
-                if (!output_batch_has_channel) {
-                    output_batch_parse_diagnostics = parse_diagnostics;
-                    output_batch_has_channel = true;
-                }
-                output_batch += JsonStringField(event_line, "text");
-                if (output_batch.length() >= max_output_batch_chars) flush_output_batch();
             } else {
                 flush_output_batch();
                 HandleWorkerEvent(event_line);
@@ -4926,11 +5731,17 @@ void MainFrame::PollWorker() {
     // stderr pipe and block the worker during a failure path.
     auto* error_stream = worker_->GetErrorStream();
     if (error_stream) {
-        while (error_stream->CanRead()) {
-            error_stream->Read(buffer, sizeof(buffer));
+        // Same per-turn budget as stdout: a flooding worker must not starve
+        // Stop/close handling. Remainder stays in the pipe for the next tick.
+        std::size_t error_bytes_read = 0;
+        while (error_stream->CanRead() && error_bytes_read < max_worker_poll_bytes) {
+            const auto remaining_error = max_worker_poll_bytes - error_bytes_read;
+            const auto error_request = remaining_error < sizeof(buffer) ? remaining_error : sizeof(buffer);
+            error_stream->Read(buffer, error_request);
             const auto count = error_stream->LastRead();
             if (count == 0) break;
             worker_error_buffer_.append(buffer, count);
+            error_bytes_read += count;
         }
         constexpr std::size_t max_error_frame = 64 * 1024;
         if (worker_error_buffer_.size() > max_error_frame) {
@@ -4977,8 +5788,25 @@ void MainFrame::HandleWorkerEvent(const wxString& line) {
         UpdateToolbarState();
         SetStatusText("Ready", 2);
         AppendOutput("RBL backend connected.\n");
+        UpdateStatusExtraInfo();
+    }
+    // Task-scoped events carry the worker request_id; ignore frames from a
+    // previous task so they cannot mutate this task's snapshot/stdin state.
+    const bool active_task_event = JsonNumberField(line, "request_id") ==
+        wxString::Format("%llu", static_cast<unsigned long long>(active_request_id_));
+    if ((event == "output" || event == "output_truncated" || event == "snapshot_created" || event == "started" ||
+         event == "stdin_accepted" || event == "stdin_eof_accepted" || event == "finished") &&
+        !active_task_event) {
+        return;
     } else if (event == "output") {
         AppendOutput(JsonStringField(line, "text"), JsonBoolField(line, "stderr", false));
+    } else if (event == "output_truncated") {
+        const auto dropped_frames = JsonNumberField(line, "dropped_frames");
+        const auto dropped_bytes = JsonNumberField(line, "dropped_bytes");
+        active_output_truncated_ = true;
+        AppendOutput("[backend warning: output was truncated under UI backpressure (" +
+                     dropped_frames + " frames, " + dropped_bytes + " bytes discarded).]\n");
+        SetStatusText("Output truncated", 2);
     } else if (event == "snapshot_created") {
         active_snapshot_path_ = std::filesystem::path(JsonStringField(line, "temporary_path").ToStdWstring());
         active_source_path_ = std::filesystem::path(JsonStringField(line, "original_path").ToStdWstring());
@@ -4987,22 +5815,19 @@ void MainFrame::HandleWorkerEvent(const wxString& line) {
         task_running_ = true;
         UpdateToolbarState();
         SetStatusText("Running", 2);
-        input_->Enable(active_task_accepts_stdin_);
-        send_button_->Enable(active_task_accepts_stdin_);
-        eof_button_->Enable(active_task_accepts_stdin_);
         AppendOutput("[" + JsonStringField(line, "label") + "] started\n");
+        SetConsoleStdinEnabled(active_task_accepts_stdin_);
+        if (active_task_accepts_stdin_)
+            AppendOutput("[stdin] type here; Enter sends the line, Ctrl+D sends EOF\n");
     } else if (event == "stdin_accepted") {
         pending_stdin_.clear();
         pending_stdin_active_ = false;
         if (!stdin_eof_pending_ && active_task_accepts_stdin_) {
-            input_->Enable();
-            send_button_->Enable();
+            SetConsoleStdinEnabled(true);
         }
     } else if (event == "stdin_eof_accepted") {
         stdin_eof_pending_ = false;
-        input_->Disable();
-        send_button_->Disable();
-        eof_button_->Disable();
+        SetConsoleStdinEnabled(false);
     } else if (event == "finished") {
         task_running_ = false;
         task_started_ = false;
@@ -5012,11 +5837,12 @@ void MainFrame::HandleWorkerEvent(const wxString& line) {
         pending_stdin_.clear();
         pending_stdin_active_ = false;
         stdin_eof_pending_ = false;
-        input_->Disable();
-        send_button_->Disable();
-        eof_button_->Disable();
+        SetConsoleStdinEnabled(false);
         const auto exit_code = JsonNumberField(line, "exit_code");
-        SetStatusText(exit_code == "0" ? "Finished" : "Exit code " + exit_code, 2);
+        const bool output_was_truncated = active_output_truncated_;
+        active_output_truncated_ = false;
+        SetStatusText(output_was_truncated ? "Output truncated" :
+            exit_code == "0" ? "Finished" : "Exit code " + exit_code, 2);
         AppendOutput("\n[process exited: " + exit_code + "]\n");
         diagnostic_input_finished_ = true;
         if (!diagnostics_stale_) diagnostics_timer_.StartOnce(1);
@@ -5026,29 +5852,23 @@ void MainFrame::HandleWorkerEvent(const wxString& line) {
         if (JsonNumberField(line, "request_id") == wxString::Format("%llu", static_cast<unsigned long long>(active_request_id_))) {
             const auto message = JsonStringField(line, "message");
             if (pending_stdin_active_) {
-                if (input_->IsEmpty()) input_->SetValue(pending_stdin_);
                 pending_stdin_.clear();
                 pending_stdin_active_ = false;
                 if (task_running_ && active_task_accepts_stdin_ && !stdin_eof_pending_) {
-                    input_->Enable();
-                    send_button_->Enable();
+                    SetConsoleStdinEnabled(true);
                 }
             }
             if (stdin_eof_pending_) {
                 stdin_eof_pending_ = false;
                 if (task_running_ && active_task_accepts_stdin_) {
-                    input_->Enable();
-                    send_button_->Enable();
-                    eof_button_->Enable();
+                    SetConsoleStdinEnabled(true);
                 }
             }
             if (!task_started_) {
                 task_running_ = false;
                 UpdateToolbarState();
                 active_request_id_ = 0;
-                input_->Disable();
-                send_button_->Disable();
-                eof_button_->Disable();
+                SetConsoleStdinEnabled(false);
             }
         }
         AppendOutput("[backend] " + JsonStringField(line, "message") + "\n");
@@ -5061,36 +5881,106 @@ void MainFrame::HandleWorkerEvent(const wxString& line) {
     }
 }
 
-void MainFrame::SendStdin() {
-    if (!worker_ || !worker_ready_ || !task_running_ || !active_task_accepts_stdin_ || !input_ || pending_stdin_active_ || stdin_eof_pending_) return;
-    const auto line = input_->GetValue();
+void MainFrame::ProtectConsoleRange(long from, long to) {
+    if (!output_ || to <= from) return;
+#ifdef _WIN32
+    // RichEdit protected ranges are enforced by the control itself: user
+    // edits can only touch the unprotected input tail. History, IDE/system
+    // messages and program output stay immutable without snapshot hacks.
+    // (wxGTK has no equivalent; ranges are a no-op there.)
+    output_->SetSelection(from, to);
+    CHARFORMAT2W cf{};
+    cf.cbSize = sizeof(CHARFORMAT2W);
+    cf.dwMask = CFM_PROTECTED;
+    cf.dwEffects = CFE_PROTECTED;
+    ::SendMessageW(output_->GetHWND(), EM_SETCHARFORMAT, SCF_SELECTION,
+                   reinterpret_cast<LPARAM>(&cf));
+    const long end = output_->GetLastPosition();
+    output_->SetSelection(end, end);
+#else
+    (void)from;
+    (void)to;
+#endif
+}
+
+void MainFrame::SetConsoleStdinEnabled(bool enabled) {
+    if (!output_) return;
+    if (enabled && !console_stdin_editable_) {
+        ProtectConsoleRange(0, output_->GetLastPosition());
+        console_stdin_editable_ = true;
+        output_->SetEditable(true);
+#ifdef _WIN32
+        // Insertion format for the new tail: unprotected, accent coloured so
+        // typed input is visually distinct from program output.
+        const auto palette = rbl::wxui::PaletteForTheme(ui_theme_);
+        CHARFORMAT2W cf{};
+        cf.cbSize = sizeof(CHARFORMAT2W);
+        cf.dwMask = CFM_PROTECTED | CFM_COLOR;
+        cf.dwEffects = 0;
+        cf.crTextColor = RGB(palette.accent.Red(), palette.accent.Green(), palette.accent.Blue());
+        ::SendMessageW(output_->GetHWND(), EM_SETCHARFORMAT, SCF_SELECTION,
+                       reinterpret_cast<LPARAM>(&cf));
+#endif
+        output_->SetFocus();
+    } else if (!enabled && console_stdin_editable_) {
+        ProtectConsoleRange(0, output_->GetLastPosition());
+        console_stdin_editable_ = false;
+        output_->SetEditable(false);
+    }
+}
+
+void MainFrame::SubmitConsoleLine() {
+    if (!console_stdin_editable_) return;
+    const auto text = output_->GetValue();
+    long line_start = 0;
+    for (long i = (long)text.size() - 1; i >= 0; --i) {
+        if (text[i] == '\n') { line_start = i + 1; break; }
+    }
+    auto line = text.Mid(line_start);
+    if (line.EndsWith("\r")) line.RemoveLast();
+    SendStdinLine(line);
+}
+
+void MainFrame::SendStdinLine(const wxString& line) {
+    if (!worker_ || !worker_ready_ || !task_running_ || !active_task_accepts_stdin_ || !output_ || pending_stdin_active_ || stdin_eof_pending_) return;
     if (!rbl::worker_protocol::StdinLineFits(line.ToUTF8().length())) {
-        AppendOutput("Input line exceeds the 16 KiB worker stdin limit; input was retained.\n");
+        AppendOutput("\n[stdin] line exceeds the 16 KiB worker stdin limit; retype it\n");
+        ProtectConsoleRange(0, output_->GetLastPosition());
         return;
     }
     const auto request = "{\"command\":\"stdin_line\",\"request_id\":" +
         wxString::Format("%llu", static_cast<unsigned long long>(active_request_id_)) +
         ",\"line\":\"" + FromUtf8(JsonEscape(line)) + "\"}";
     if (!rbl::worker_protocol::JsonPayloadFitsFrame(request.ToUTF8().length())) {
-        AppendOutput("Input line exceeds the worker protocol frame limit; input was retained.\n");
+        AppendOutput("\n[stdin] line exceeds the worker protocol frame limit; retype it\n");
+        ProtectConsoleRange(0, output_->GetLastPosition());
         return;
     }
     if (!SendWorkerRequest(request)) {
-        AppendOutput("[backend] failed to send stdin line; input was retained\n");
+        AppendOutput("[backend] failed to send stdin line\n");
         return;
     }
     pending_stdin_ = line;
     pending_stdin_active_ = true;
-    input_->Clear();
-    input_->Disable();
-    send_button_->Disable();
+    // Echo newline now (not on worker ack): program output arriving while
+    // the ack is in flight must not glue onto the typed line.
+    AppendOutput("\n");
+    ProtectConsoleRange(0, output_->GetLastPosition());
+    SetConsoleStdinEnabled(false);
 }
 
 void MainFrame::SendStdinEof() {
     if (!worker_ || !worker_ready_ || !task_running_ || !active_task_accepts_stdin_ || stdin_eof_pending_) return;
-    if (!pending_stdin_active_ && !input_->GetValue().empty()) {
-        SendStdin();
-        if (!pending_stdin_active_) return;
+    if (console_stdin_editable_) {
+        const auto text = output_->GetValue();
+        long line_start = 0;
+        for (long i = (long)text.size() - 1; i >= 0; --i) {
+            if (text[i] == '\n') { line_start = i + 1; break; }
+        }
+        if (text.Mid(line_start).size() > 0) {
+            SubmitConsoleLine();
+            if (!pending_stdin_active_) return;
+        }
     }
     const auto request = "{\"command\":\"stdin_eof\",\"request_id\":" +
         wxString::Format("%llu", static_cast<unsigned long long>(active_request_id_)) + "}";
@@ -5099,9 +5989,7 @@ void MainFrame::SendStdinEof() {
         return;
     }
     stdin_eof_pending_ = true;
-    input_->Disable();
-    send_button_->Disable();
-    eof_button_->Disable();
+    SetConsoleStdinEnabled(false);
     AppendOutput("[stdin EOF requested]\n");
 }
 
@@ -5135,11 +6023,11 @@ void MainFrame::OnOpenProject(wxCommandEvent&) {
     const auto label = PathLabel(workspace_root_);
     const auto root = project_->AddRoot(label, 0, 0, new ProjectPathData(workspace_root_));
     project_->SetItemBold(root, true);
-    project_->SetItemTextColour(root, wxColour(105, 164, 235));
+    project_->SetItemTextColour(root, rbl::wxui::PaletteForTheme(ui_theme_).accent);
     project_->AppendItem(root, "...", 1, 1);
     PopulateProjectNode(root);
     project_->Expand(root);
-    SetStatusText(PathLabel(workspace_root_), 1);
+    SetStatusText(BreadcrumbLabel(workspace_root_), 1);
     AppendOutput("Project folder: " + dialog.GetPath() + "\n");
     SaveUiState();
 }
@@ -5148,7 +6036,10 @@ void MainFrame::OnSaveAs(wxCommandEvent&) {
     if (auto* page = notebook_->GetCurrentPage()) SaveDocument(page, true);
 }
 void MainFrame::OnExit(wxCommandEvent&) { Close(true); }
-void MainFrame::OnRun(wxCommandEvent&) { StartTask("run"); }
+void MainFrame::OnRun(wxCommandEvent& event) {
+    if (task_running_) OnStop(event);
+    else StartTask("run");
+}
 void MainFrame::OnCheck(wxCommandEvent&) { StartTask("check"); }
 void MainFrame::OnBuild(wxCommandEvent&) { StartTask("build"); }
 void MainFrame::OnAssembly(wxCommandEvent&) { StartTask("assembly"); }
@@ -5171,12 +6062,8 @@ void MainFrame::OnStop(wxCommandEvent&) {
     pending_stdin_.clear();
     pending_stdin_active_ = false;
     stdin_eof_pending_ = false;
-    input_->Disable();
-    send_button_->Disable();
-    eof_button_->Disable();
+    SetConsoleStdinEnabled(false);
 }
-void MainFrame::OnSendStdin(wxCommandEvent&) { SendStdin(); }
-void MainFrame::OnStdinEof(wxCommandEvent&) { SendStdinEof(); }
 void MainFrame::OnWorkerTimer(wxTimerEvent&) {
     PollWorker();
 }
@@ -5195,6 +6082,7 @@ void MainFrame::OnWorkerExit(wxProcessEvent& event) {
         AppendOutput("[backend] worker exited before sending task completion; received diagnostics were finalized\n");
     }
     worker_ready_ = false;
+    UpdateStatusExtraInfo();
     worker_startup_deadline_ = {};
     task_running_ = false;
     task_started_ = false;
@@ -5203,9 +6091,7 @@ void MainFrame::OnWorkerExit(wxProcessEvent& event) {
     pending_stdin_.clear();
     pending_stdin_active_ = false;
     stdin_eof_pending_ = false;
-    input_->Disable();
-    send_button_->Disable();
-    eof_button_->Disable();
+    SetConsoleStdinEnabled(false);
     worker_pid_ = -1;
     worker_shutdown_kill_sent_ = false;
     worker_shutdown_deadline_ = {};
@@ -5290,6 +6176,14 @@ void MainFrame::ShowFindPanel(bool show_replace) {
     target->SetSelection(-1, -1);
 }
 
+int MainFrame::FindSearchFlags() {
+    int flags = 0;
+    if (find_match_case_->GetValue()) flags |= wxSTC_FIND_MATCHCASE;
+    if (find_whole_word_->GetValue()) flags |= wxSTC_FIND_WHOLEWORD;
+    if (find_regex_->GetValue()) flags |= wxSTC_FIND_REGEXP;
+    return flags;
+}
+
 void MainFrame::FindInCurrentEditor(bool backwards) {
     auto* editor = CurrentEditor();
     if (!editor) return;
@@ -5299,18 +6193,29 @@ void MainFrame::FindInCurrentEditor(bool backwards) {
         find_query_->SetFocus();
         return;
     }
-    editor->SetSearchFlags(find_match_case_->GetValue() ? wxSTC_FIND_MATCHCASE : 0);
+    editor->SetSearchFlags(FindSearchFlags());
     const int length = editor->GetTextLength();
     const int selection_start = editor->GetSelectionStart();
     const int selection_end = editor->GetSelectionEnd();
+    int range_start = 0;
+    int range_end = length;
+    if (find_in_selection_->GetValue()) {
+        if (editor->GetSelectionEmpty()) {
+            find_status_->SetLabel("Select text first");
+            return;
+        }
+        range_start = selection_start;
+        range_end = selection_end;
+    }
     const int current = editor->GetSelectionEmpty() ? editor->GetCurrentPos()
         : (backwards ? selection_start : selection_end);
-    editor->SetTargetStart(backwards ? current : current);
-    editor->SetTargetEnd(backwards ? 0 : length);
+    const int anchor = std::clamp(current, range_start, range_end);
+    editor->SetTargetStart(anchor);
+    editor->SetTargetEnd(backwards ? range_start : range_end);
     int found = editor->SearchInTarget(query);
     if (found < 0) {
-        editor->SetTargetStart(backwards ? length : 0);
-        editor->SetTargetEnd(backwards ? current : length);
+        editor->SetTargetStart(backwards ? range_end : range_start);
+        editor->SetTargetEnd(backwards ? anchor : range_end);
         found = editor->SearchInTarget(query);
     }
     if (found >= 0) {
@@ -5335,18 +6240,38 @@ void MainFrame::ReplaceInCurrentEditor(bool all) {
         find_query_->SetFocus();
         return;
     }
-    editor->SetSearchFlags(find_match_case_->GetValue() ? wxSTC_FIND_MATCHCASE : 0);
+    editor->SetSearchFlags(FindSearchFlags());
     const auto replacement = replace_query_->GetValue();
+    const bool use_regex = find_regex_->GetValue();
+    auto replace_target = [&]() {
+        if (use_regex) editor->ReplaceTargetRE(replacement);
+        else editor->ReplaceTarget(replacement);
+    };
     int replaced = 0;
     editor->BeginUndoAction();
     if (all) {
-        editor->SetTargetStart(0);
-        editor->SetTargetEnd(editor->GetTextLength());
+        int range_start = 0;
+        int range_end = editor->GetTextLength();
+        if (find_in_selection_->GetValue()) {
+            if (editor->GetSelectionEmpty()) {
+                editor->EndUndoAction();
+                find_status_->SetLabel("Select text first");
+                return;
+            }
+            range_start = editor->GetSelectionStart();
+            range_end = editor->GetSelectionEnd();
+        }
+        editor->SetTargetStart(range_start);
+        editor->SetTargetEnd(range_end);
         while (editor->SearchInTarget(query) >= 0) {
-            editor->ReplaceTarget(replacement);
+            const int match_start = editor->GetTargetStart();
+            const int match_end = editor->GetTargetEnd();
+            replace_target();
             ++replaced;
+            range_end += editor->GetTargetEnd() - match_end;
+            if (match_end == match_start && editor->GetTargetEnd() == match_start) break;
             editor->SetTargetStart(editor->GetTargetEnd());
-            editor->SetTargetEnd(editor->GetTextLength());
+            editor->SetTargetEnd(range_end);
         }
     } else {
         const int start = editor->GetSelectionEmpty()
@@ -5356,7 +6281,7 @@ void MainFrame::ReplaceInCurrentEditor(bool all) {
         editor->SetTargetStart(start);
         editor->SetTargetEnd(end);
         if (editor->SearchInTarget(query) >= 0) {
-            editor->ReplaceTarget(replacement);
+            replace_target();
             ++replaced;
         }
     }
@@ -5385,6 +6310,7 @@ void MainFrame::OnPageChanged(wxAuiNotebookEvent& event) {
             editor->GetColumn(editor->GetCurrentPos()) + 1), 3);
     }
     UpdateToolbarState();
+    UpdateStatusExtraInfo();
 }
 
 void MainFrame::OnProjectFileActivated(wxTreeEvent& event) {
@@ -5413,6 +6339,10 @@ void MainFrame::OnProjectItemExpanding(wxTreeEvent& event) {
 
 void MainFrame::OnProjectItemCollapsed(wxTreeEvent& event) {
     project_->SetItemImage(event.GetItem(), 1, wxTreeItemIcon_Normal);
+    // Force a rescan on next expand so external create/delete/rename
+    // changes become visible without a filesystem watcher.
+    if (auto* data = dynamic_cast<ProjectPathData*>(project_->GetItemData(event.GetItem())))
+        data->loaded = false;
     event.Skip();
 }
 
@@ -5469,14 +6399,17 @@ void MainFrame::OnDiagnosticActivated(wxListEvent& event) {
 void MainFrame::OnSettings(wxCommandEvent&) {
     wxDialog dialog(this, wxID_ANY, "RBL Studio Settings", wxDefaultPosition, wxSize(FromDIP(680), FromDIP(520)),
         wxDEFAULT_DIALOG_STYLE | wxRESIZE_BORDER);
-    const auto dialog_palette = rbl::wxui::PaletteForTheme(ui_theme_);
+    auto dialog_palette_storage = std::make_shared<rbl::wxui::ThemePalette>(
+        rbl::wxui::PaletteForTheme(ui_theme_));
+    auto& dialog_palette = *dialog_palette_storage;
     const int pad = FromDIP(12);
     const int label_gap = FromDIP(14);
     auto* root = new wxBoxSizer(wxVERTICAL);
     auto* pages = new wxAuiNotebook(&dialog, wxID_ANY, wxDefaultPosition, wxDefaultSize,
         wxAUI_NB_TOP | wxAUI_NB_SCROLL_BUTTONS);
+    ApplyNotebookDockArt(*pages, dialog_palette);
     pages->SetArtProvider(new ThemeTabArt(dialog_palette, compact_mode_));
-    pages->SetTabCtrlHeight(FromDIP(compact_mode_ ? 26 : 28));
+    pages->SetTabCtrlHeight(FromDIP(compact_mode_ ? 30 : 32));
     pages->SetBackgroundColour(dialog_palette.surface);
     pages->SetForegroundColour(dialog_palette.text);
     pages->SetFont(wxFontInfo(compact_mode_ ? 8 : 9).FaceName("Segoe UI"));
@@ -5491,98 +6424,220 @@ void MainFrame::OnSettings(wxCommandEvent&) {
     root->Add(pages, 1, wxEXPAND | wxALL, pad);
 
     auto* appearance_layout = new wxBoxSizer(wxVERTICAL);
-    auto* appearance_group = new wxStaticBoxSizer(wxVERTICAL, appearance_page, "Interface");
+    auto* appearance_group_panel = new ThemedGroup(appearance_page, "Interface", dialog_palette_storage);
+    auto* appearance_group = new wxBoxSizer(wxVERTICAL);
+    appearance_group_panel->SetSizer(appearance_group);
+    appearance_group->AddSpacer(FromDIP(20));
     auto* theme_row = new wxBoxSizer(wxHORIZONTAL);
-    theme_row->Add(new wxStaticText(appearance_page, wxID_ANY, "UI theme"),
+    theme_row->Add(new wxStaticText(appearance_group_panel, wxID_ANY, "Theme"),
         1, wxALIGN_CENTER_VERTICAL | wxRIGHT, label_gap);
-    auto* theme = new wxChoice(appearance_page, wxID_ANY);
-    for (const auto& name : {"RBL Dark", "RBL Light", "Nord", "Monokai", "High Contrast"})
+    auto* theme = new wxChoice(appearance_group_panel, wxID_ANY);
+    for (const auto& name : {"RBL Dark", "RBL Light", "Nord", "Monokai", "High Contrast", "System"})
         theme->Append(name);
     theme->SetStringSelection(ui_theme_);
     if (theme->GetSelection() == wxNOT_FOUND) theme->SetSelection(0);
     theme_row->Add(theme, 0, wxALIGN_CENTER_VERTICAL);
+    auto* theme_preview = new wxPanel(appearance_group_panel, wxID_ANY, wxDefaultPosition,
+        FromDIP(wxSize(168, 42)));
+    theme_preview->SetBackgroundStyle(wxBG_STYLE_PAINT);
+    theme_preview->Bind(wxEVT_PAINT, [theme_preview, theme](wxPaintEvent&) {
+        wxPaintDC dc(theme_preview);
+        const auto palette = rbl::wxui::PaletteForTheme(theme->GetStringSelection());
+        dc.SetBackground(wxBrush(palette.surface));
+        dc.Clear();
+        const std::array<std::pair<wxString, wxColour>, 3> samples{{
+            {"UI", palette.surface}, {"Code", palette.editor}, {"Accent", palette.accent}
+        }};
+        const int gap = theme_preview->FromDIP(6);
+        const int width = (theme_preview->GetClientSize().GetWidth() - gap * 2) / 3;
+        const int swatch_height = theme_preview->FromDIP(17);
+        for (std::size_t i = 0; i < samples.size(); ++i) {
+            const int x = static_cast<int>(i) * (width + gap);
+            dc.SetPen(wxPen(palette.border));
+            dc.SetBrush(wxBrush(samples[i].second));
+            dc.DrawRectangle(x, 0, width, swatch_height);
+            dc.SetTextForeground(palette.muted);
+            dc.DrawText(samples[i].first, x, swatch_height + theme_preview->FromDIP(2));
+        }
+    });
+    theme_row->Add(theme_preview, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP(18));
     appearance_group->Add(theme_row, 0, wxEXPAND | wxALL, pad);
-    auto* compact = new wxCheckBox(appearance_page, wxID_ANY,
-        "Compact mode (smaller toolbar, controls and spacing)");
+    auto* compact = new wxCheckBox(appearance_group_panel, wxID_ANY,
+        L"Compact mode \u2014 smaller toolbar and tighter spacing");
     compact->SetValue(compact_mode_);
     appearance_group->Add(compact, 0, wxLEFT | wxRIGHT | wxBOTTOM, pad);
-    appearance_layout->Add(appearance_group, 0, wxEXPAND | wxALL, pad);
+    appearance_layout->Add(appearance_group_panel, 0, wxEXPAND | wxALL, pad);
+    auto* tool_windows_panel = new ThemedGroup(appearance_page, "Tool windows", dialog_palette_storage);
+    auto* tool_windows_group = new wxBoxSizer(wxVERTICAL);
+    tool_windows_panel->SetSizer(tool_windows_group);
+    tool_windows_group->AddSpacer(FromDIP(20));
+    auto* show_project = new wxCheckBox(tool_windows_panel, wxID_ANY, "Show project tree");
+    show_project->SetValue(manager_.GetPane("project-pane").IsShown());
+    tool_windows_group->Add(show_project, 0, wxALL, pad);
+    auto* show_output = new wxCheckBox(tool_windows_panel, wxID_ANY, "Show run / output panel");
+    show_output->SetValue(manager_.GetPane("output-pane").IsShown());
+    tool_windows_group->Add(show_output, 0, wxLEFT | wxRIGHT | wxBOTTOM, pad);
+    appearance_layout->Add(tool_windows_panel, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, pad);
     appearance_layout->Add(new wxStaticText(appearance_page, wxID_ANY,
-        "UI theme controls application surfaces. Editor color scheme controls code syntax colors."),
+        "The selected theme controls both the interface and code colors."),
         0, wxLEFT | wxRIGHT | wxBOTTOM, pad);
     appearance_page->SetSizer(appearance_layout);
 
     auto* editor_layout = new wxBoxSizer(wxVERTICAL);
-    auto* editor_group = new wxStaticBoxSizer(wxVERTICAL, editor_page, "Editor appearance");
-    auto* scheme_row = new wxBoxSizer(wxHORIZONTAL);
-    scheme_row->Add(new wxStaticText(editor_page, wxID_ANY, "Color scheme"),
-        1, wxALIGN_CENTER_VERTICAL | wxRIGHT, label_gap);
-    auto* color_scheme = new wxChoice(editor_page, wxID_ANY);
-    for (const auto& name : {"RBL Dark", "RBL Light", "Nord", "Monokai", "High Contrast"})
-        color_scheme->Append(name);
-    color_scheme->SetStringSelection(editor_color_scheme_);
-    if (color_scheme->GetSelection() == wxNOT_FOUND) color_scheme->SetSelection(0);
-    scheme_row->Add(color_scheme, 0, wxALIGN_CENTER_VERTICAL);
-    editor_group->Add(scheme_row, 0, wxEXPAND | wxALL, pad);
+    auto* editor_group_panel = new ThemedGroup(editor_page, "Editor appearance", dialog_palette_storage);
+    auto* editor_group = new wxBoxSizer(wxVERTICAL);
+    editor_group_panel->SetSizer(editor_group);
+    editor_group->AddSpacer(FromDIP(20));
     auto* font_row = new wxBoxSizer(wxHORIZONTAL);
-    font_row->Add(new wxStaticText(editor_page, wxID_ANY, "Font size"),
+    font_row->Add(new wxStaticText(editor_group_panel, wxID_ANY, "Font size"),
         1, wxALIGN_CENTER_VERTICAL | wxRIGHT, label_gap);
-    auto* font_size = new wxSpinCtrl(editor_page, wxID_ANY, wxEmptyString, wxDefaultPosition,
+    auto* font_size = new wxSpinCtrl(editor_group_panel, wxID_ANY, wxEmptyString, wxDefaultPosition,
         wxDefaultSize, wxSP_ARROW_KEYS, 9, 24, editor_font_size_);
     font_row->Add(font_size, 0);
     editor_group->Add(font_row, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, pad);
     auto* tab_row = new wxBoxSizer(wxHORIZONTAL);
-    tab_row->Add(new wxStaticText(editor_page, wxID_ANY, "Tab width"),
+    tab_row->Add(new wxStaticText(editor_group_panel, wxID_ANY, "Tab width"),
         1, wxALIGN_CENTER_VERTICAL | wxRIGHT, label_gap);
-    auto* tab_size = new wxSpinCtrl(editor_page, wxID_ANY, wxEmptyString, wxDefaultPosition,
+    auto* tab_size = new wxSpinCtrl(editor_group_panel, wxID_ANY, wxEmptyString, wxDefaultPosition,
         wxDefaultSize, wxSP_ARROW_KEYS, 2, 8, editor_tab_size_);
     tab_row->Add(tab_size, 0);
     editor_group->Add(tab_row, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, pad);
-    auto* line_numbers = new wxCheckBox(editor_page, wxID_ANY, "Show line numbers");
+    auto* line_numbers = new wxCheckBox(editor_group_panel, wxID_ANY, "Show line numbers");
     line_numbers->SetValue(editor_line_numbers_);
     editor_group->Add(line_numbers, 0, wxLEFT | wxRIGHT | wxBOTTOM, pad);
-    auto* soft_wrap = new wxCheckBox(editor_page, wxID_ANY, "Soft wrap long lines");
+    auto* soft_wrap = new wxCheckBox(editor_group_panel, wxID_ANY, "Soft wrap long lines");
     soft_wrap->SetValue(editor_soft_wrap_);
     editor_group->Add(soft_wrap, 0, wxLEFT | wxRIGHT | wxBOTTOM, pad);
-    auto* indent_guides = new wxCheckBox(editor_page, wxID_ANY, "Show indentation guides");
+    auto* indent_guides = new wxCheckBox(editor_group_panel, wxID_ANY, "Show indentation guides");
     indent_guides->SetValue(editor_indent_guides_);
     editor_group->Add(indent_guides, 0, wxLEFT | wxRIGHT | wxBOTTOM, pad);
-    auto* syntax_highlighting = new wxCheckBox(editor_page, wxID_ANY, "Enable RBL syntax highlighting");
+    auto* syntax_highlighting = new wxCheckBox(editor_group_panel, wxID_ANY, "Enable RBL syntax highlighting");
     syntax_highlighting->SetValue(editor_syntax_highlighting_);
     editor_group->Add(syntax_highlighting, 0, wxLEFT | wxRIGHT | wxBOTTOM, pad);
-    editor_layout->Add(editor_group, 0, wxEXPAND | wxALL, pad);
+    auto* insert_spaces = new wxCheckBox(editor_group_panel, wxID_ANY, "Insert spaces instead of tabs");
+    insert_spaces->SetValue(editor_insert_spaces_);
+    editor_group->Add(insert_spaces, 0, wxLEFT | wxRIGHT | wxBOTTOM, pad);
+    auto* show_whitespace = new wxCheckBox(editor_group_panel, wxID_ANY, "Show whitespace characters");
+    show_whitespace->SetValue(editor_show_whitespace_);
+    editor_group->Add(show_whitespace, 0, wxLEFT | wxRIGHT | wxBOTTOM, pad);
+    auto* highlight_line = new wxCheckBox(editor_group_panel, wxID_ANY, "Highlight the current line");
+    highlight_line->SetValue(editor_highlight_line_);
+    editor_group->Add(highlight_line, 0, wxLEFT | wxRIGHT | wxBOTTOM, pad);
+    editor_layout->Add(editor_group_panel, 0, wxEXPAND | wxALL, pad);
     editor_page->SetSizer(editor_layout);
 
     auto* behavior_layout = new wxBoxSizer(wxVERTICAL);
-    auto* behavior_group = new wxStaticBoxSizer(wxVERTICAL, behavior_page, "Editing and run behavior");
-    auto* auto_check = new wxCheckBox(behavior_page, wxID_ANY, "Check RBL syntax after edits");
+    auto* behavior_group_panel = new ThemedGroup(behavior_page, "Editing and run behavior", dialog_palette_storage);
+    auto* behavior_group = new wxBoxSizer(wxVERTICAL);
+    behavior_group_panel->SetSizer(behavior_group);
+    behavior_group->AddSpacer(FromDIP(20));
+    auto* auto_check = new wxCheckBox(behavior_group_panel, wxID_ANY, "Check RBL syntax after edits");
     auto_check->SetValue(editor_auto_check_);
     behavior_group->Add(auto_check, 0, wxALL, pad);
-    auto* auto_save = new wxCheckBox(behavior_page, wxID_ANY, "Save before Run / Build / Assembly");
+    auto* check_delay_row = new wxBoxSizer(wxHORIZONTAL);
+    check_delay_row->Add(new wxStaticText(behavior_group_panel, wxID_ANY, "Check delay after typing"),
+        1, wxALIGN_CENTER_VERTICAL | wxRIGHT, label_gap);
+    auto* check_delay = new wxSpinCtrl(behavior_group_panel, wxID_ANY, wxEmptyString, wxDefaultPosition,
+        wxDefaultSize, wxSP_ARROW_KEYS, 250, 5000, editor_auto_check_delay_ms_);
+    check_delay->SetIncrement(50);
+    check_delay_row->Add(check_delay, 0);
+    check_delay_row->Add(new wxStaticText(behavior_group_panel, wxID_ANY, "ms"), 0,
+        wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP(6));
+    behavior_group->Add(check_delay_row, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, pad);
+    auto* auto_save = new wxCheckBox(behavior_group_panel, wxID_ANY, "Save before Run / Build / Assembly");
     auto_save->SetValue(editor_auto_save_);
     behavior_group->Add(auto_save, 0, wxLEFT | wxRIGHT | wxBOTTOM, pad);
-    behavior_layout->Add(behavior_group, 0, wxEXPAND | wxALL, pad);
+    auto* clear_console = new wxCheckBox(behavior_group_panel, wxID_ANY, "Clear console before Run");
+    clear_console->SetValue(editor_clear_console_);
+    behavior_group->Add(clear_console, 0, wxLEFT | wxRIGHT | wxBOTTOM, pad);
+    behavior_layout->Add(behavior_group_panel, 0, wxEXPAND | wxALL, pad);
     behavior_page->SetSizer(behavior_layout);
 
     auto* toolchain_layout = new wxBoxSizer(wxVERTICAL);
-    auto* toolchain_group = new wxStaticBoxSizer(wxVERTICAL, toolchain_page, "Windows toolchain selection");
-    auto* toolchain_mode = new wxChoice(toolchain_page, wxID_ANY);
-    toolchain_mode->Append("auto");
-    toolchain_mode->Append("native");
-    toolchain_mode->Append("wsl");
-    toolchain_mode->SetStringSelection(toolchain_mode_);
-    if (toolchain_mode->GetSelection() == wxNOT_FOUND) toolchain_mode->SetSelection(0);
-    toolchain_group->Add(new wxStaticText(toolchain_page, wxID_ANY, "Mode"), 0, wxLEFT | wxRIGHT | wxTOP, pad);
+    auto* toolchain_group_panel = new ThemedGroup(toolchain_page, "Windows toolchain selection", dialog_palette_storage);
+    auto* toolchain_group = new wxBoxSizer(wxVERTICAL);
+    toolchain_group_panel->SetSizer(toolchain_group);
+    toolchain_group->AddSpacer(FromDIP(20));
+    auto* toolchain_mode = new wxChoice(toolchain_group_panel, wxID_ANY);
+    toolchain_mode->Append("Automatic (recommended)");
+    toolchain_mode->Append("Native Windows");
+    toolchain_mode->Append("WSL");
+    toolchain_mode->SetSelection(toolchain_mode_ == "native" ? 1 : toolchain_mode_ == "wsl" ? 2 : 0);
+    const auto selected_toolchain_mode = [toolchain_mode] {
+        return toolchain_mode->GetSelection() == 1 ? wxString("native") :
+            toolchain_mode->GetSelection() == 2 ? wxString("wsl") : wxString("auto");
+    };
+    toolchain_group->Add(new wxStaticText(toolchain_group_panel, wxID_ANY, "Mode"), 0, wxLEFT | wxRIGHT | wxTOP, pad);
     toolchain_group->Add(toolchain_mode, 0, wxEXPAND | wxALL, pad);
     auto* distro_row = new wxBoxSizer(wxHORIZONTAL);
-    distro_row->Add(new wxStaticText(toolchain_page, wxID_ANY, "WSL distribution"),
+    distro_row->Add(new wxStaticText(toolchain_group_panel, wxID_ANY, "WSL distribution"),
         1, wxALIGN_CENTER_VERTICAL | wxRIGHT, label_gap);
-    auto* distro = new wxTextCtrl(toolchain_page, wxID_ANY, wsl_distribution_);
+    auto* distro = new wxTextCtrl(toolchain_group_panel, wxID_ANY, wsl_distribution_);
     distro_row->Add(distro, 1);
     toolchain_group->Add(distro_row, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, pad);
-    toolchain_layout->Add(toolchain_group, 0, wxEXPAND | wxALL, pad);
+    auto* toolchain_help = new wxStaticText(toolchain_group_panel, wxID_ANY, wxEmptyString);
+    const auto update_toolchain_help = [toolchain_mode, distro, toolchain_help] {
+        const auto mode = toolchain_mode->GetSelection();
+        distro->Enable(mode != 1);
+        toolchain_help->SetLabel(mode == 1
+            ? "Requires an installed Windows MinGW toolchain."
+            : mode == 2
+                ? "Compiles inside the selected WSL distribution."
+                : "Uses Windows tools first and falls back to WSL when available.");
+    };
+    toolchain_help->Wrap(FromDIP(520));
+    toolchain_mode->Bind(wxEVT_CHOICE, [update_toolchain_help](wxCommandEvent&) {
+        update_toolchain_help();
+    });
+    update_toolchain_help();
+    toolchain_group->Add(toolchain_help, 0, wxLEFT | wxRIGHT | wxBOTTOM, pad);
+    toolchain_layout->Add(toolchain_group_panel, 0, wxEXPAND | wxALL, pad);
+    auto* backend_panel = new ThemedGroup(toolchain_page, "Backend executables", dialog_palette_storage);
+    auto* backend_group = new wxBoxSizer(wxVERTICAL);
+    backend_panel->SetSizer(backend_group);
+    backend_group->AddSpacer(FromDIP(20));
+    const auto executable_dir = wxFileName(wxStandardPaths::Get().GetExecutablePath()).GetPathWithSep();
+    auto backend_default = [](const char* variable, const wxString& fallback) {
+        wxString value;
+        return wxGetEnv(variable, &value) && !value.empty() ? value : fallback;
+    };
+    const wxString worker_fallback = executable_dir +
+#ifdef __WXMSW__
+        "rbl-studio-worker.exe";
+#else
+        "rbl-studio-worker";
+#endif
+    const wxString python_fallback = wxString((application_root_ / "runtime" / "python" /
+#ifdef __WXMSW__
+        "python.exe"
+#else
+        "bin" / "python3"
+#endif
+    ).wstring());
+    auto add_backend_row = [&](const wxString& label, const wxString& initial) {
+        auto* row = new wxBoxSizer(wxHORIZONTAL);
+        row->Add(new wxStaticText(backend_panel, wxID_ANY, label), 0,
+            wxALIGN_CENTER_VERTICAL | wxRIGHT, pad);
+        auto* field = new wxTextCtrl(backend_panel, wxID_ANY, initial);
+        row->Add(field, 1, wxEXPAND | wxRIGHT, pad);
+        auto* browse = new wxButton(backend_panel, wxID_ANY, "Browse...");
+        row->Add(browse, 0, wxALIGN_CENTER_VERTICAL);
+        browse->Bind(wxEVT_BUTTON, [&dialog, field, label](wxCommandEvent&) {
+            wxFileDialog picker(&dialog, "Select " + label.Lower(), "",
+                field->GetValue(), "Executables (*.exe)|*.exe|All files (*.*)|*.*",
+                wxFD_OPEN | wxFD_FILE_MUST_EXIST);
+            if (picker.ShowModal() == wxID_OK) field->SetValue(picker.GetPath());
+        });
+        backend_group->Add(row, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, pad);
+        return field;
+    };
+    const wxString current_worker = backend_default("RBL_STUDIO_WORKER", worker_fallback);
+    auto* worker_path = add_backend_row("Worker executable", current_worker);
+    const wxString current_python = backend_default("RBL_PYTHON", python_fallback);
+    auto* python_path = add_backend_row("Python executable", current_python);
+    toolchain_layout->Add(backend_panel, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, pad);
     toolchain_layout->Add(new wxStaticText(toolchain_page, wxID_ANY,
-        "Changes to toolchain mode restart the backend worker when it is idle."),
+        "A toolchain change restarts the backend when it is idle."),
         0, wxLEFT | wxRIGHT | wxBOTTOM, pad);
     toolchain_page->SetSizer(toolchain_layout);
 #ifndef __WXMSW__
@@ -5607,17 +6662,47 @@ void MainFrame::OnSettings(wxCommandEvent&) {
     dialog.SetSizer(root);
     dialog.SetMinSize(wxSize(FromDIP(600), FromDIP(460)));
     dialog.SetBackgroundColour(dialog_palette.window);
+#ifdef _WIN32
+    ApplyNativeTitleBar(&dialog, dialog_palette);
+#endif
     const auto apply_dialog_theme = [&](auto&& self, wxWindow* window) -> void {
         window->SetForegroundColour(dialog_palette.text);
         window->SetBackgroundColour(dialog_palette.surface);
         window->SetFont(wxFontInfo(compact_mode_ ? 8 : 9).FaceName("Segoe UI"));
+        window->Refresh();
         if (dynamic_cast<wxTextCtrl*>(window) || dynamic_cast<wxChoice*>(window) ||
             dynamic_cast<wxSpinCtrl*>(window) || dynamic_cast<wxButton*>(window))
             window->SetBackgroundColour(dialog_palette.surface_alt);
+#ifdef _WIN32
+        // Native MSW controls otherwise keep the white Windows face even when
+        // their wx parent is themed. Apply the same dark-capable class as the
+        // project/output controls, then repaint with the palette above.
+        // Combo boxes use the CFD dark variant so the drop field itself is dark.
+        if (window->GetHWND()) {
+            const wchar_t* control_theme = dialog_palette.name == "RBL Light" ? L"" :
+                dynamic_cast<wxChoice*>(window) ? L"DarkMode_CFD" : L"DarkMode_Explorer";
+            ::SetWindowTheme(window->GetHWND(), control_theme, nullptr);
+        }
+#endif
         for (auto* child : window->GetChildren()) self(self, child);
     };
     for (auto* child : dialog.GetChildren()) apply_dialog_theme(apply_dialog_theme, child);
     dialog.CentreOnParent();
+    auto update_dialog_theme = [&] {
+        dialog_palette = rbl::wxui::PaletteForTheme(theme->GetStringSelection());
+        dialog.SetBackgroundColour(dialog_palette.window);
+#ifdef _WIN32
+        ApplyNativeTitleBar(&dialog, dialog_palette);
+#endif
+        pages->SetBackgroundColour(dialog_palette.surface);
+        pages->SetForegroundColour(dialog_palette.text);
+        ApplyNotebookDockArt(*pages, dialog_palette);
+        pages->SetArtProvider(new ThemeTabArt(dialog_palette, compact_mode_));
+        for (auto* child : dialog.GetChildren()) apply_dialog_theme(apply_dialog_theme, child);
+        theme_preview->Refresh();
+        dialog.Refresh();
+    };
+    theme->Bind(wxEVT_CHOICE, [&](wxCommandEvent&) { update_dialog_theme(); });
 
     auto apply_settings = [&] {
         const bool syntax_was_enabled = editor_syntax_highlighting_;
@@ -5629,14 +6714,30 @@ void MainFrame::OnSettings(wxCommandEvent&) {
         editor_auto_check_ = auto_check->GetValue();
         editor_auto_save_ = auto_save->GetValue();
         editor_syntax_highlighting_ = syntax_highlighting->GetValue();
+        editor_insert_spaces_ = insert_spaces->GetValue();
+        editor_show_whitespace_ = show_whitespace->GetValue();
+        editor_highlight_line_ = highlight_line->GetValue();
+        editor_clear_console_ = clear_console->GetValue();
+        editor_auto_check_delay_ms_ = std::clamp(check_delay->GetValue(), 250, 5000);
         compact_mode_ = compact->GetValue();
         ui_theme_ = theme->GetStringSelection();
-        editor_color_scheme_ = color_scheme->GetStringSelection();
-        const bool toolchain_changed = toolchain_mode_ != toolchain_mode->GetStringSelection() ||
+        editor_color_scheme_ = ui_theme_;
+        const bool toolchain_changed = toolchain_mode_ != selected_toolchain_mode() ||
             wsl_distribution_ != distro->GetValue();
-        toolchain_mode_ = toolchain_mode->GetStringSelection();
+        toolchain_mode_ = selected_toolchain_mode();
         wsl_distribution_ = distro->GetValue().Trim(true).Trim(false);
         if (wsl_distribution_.empty()) wsl_distribution_ = "Ubuntu-24.04";
+        const wxString new_worker = worker_path->GetValue().Trim(true).Trim(false);
+        const wxString new_python = python_path->GetValue().Trim(true).Trim(false);
+        const bool backend_changed = new_worker != current_worker || new_python != current_python;
+        if (backend_changed && ui_config_) {
+            if (!new_worker.empty()) ui_config_->Write("Setup/WorkerPath", new_worker);
+            if (!new_python.empty()) ui_config_->Write("Setup/PythonPath", new_python);
+            wxSetEnv("RBL_STUDIO_WORKER", new_worker.empty() ? current_worker : new_worker);
+            wxSetEnv("RBL_PYTHON", new_python.empty() ? current_python : new_python);
+        }
+        manager_.GetPane("project-pane").Show(show_project->GetValue());
+        manager_.GetPane("output-pane").Show(show_output->GetValue());
         for (const auto& [page, document] : documents_) {
             (void)document;
             if (auto* editor = dynamic_cast<wxStyledTextCtrl*>(page)) {
@@ -5646,8 +6747,15 @@ void MainFrame::OnSettings(wxCommandEvent&) {
             }
         }
         ApplyUiTheme();
+        update_dialog_theme();
+        if (GetMenuBar()) {
+            if (auto* item = GetMenuBar()->FindItem(ID_ToggleProjectPane))
+                item->Check(show_project->GetValue());
+            if (auto* item = GetMenuBar()->FindItem(ID_ToggleOutputPane))
+                item->Check(show_output->GetValue());
+        }
         SaveUiState();
-        if (toolchain_changed) {
+        if (toolchain_changed || backend_changed) {
             wxSetEnv("RBL_TOOLCHAIN", toolchain_mode_);
             wxSetEnv("RBL_WSL_DISTRO", wsl_distribution_);
             if (worker_ && !task_running_) RestartWorker();
@@ -5659,18 +6767,28 @@ void MainFrame::OnSettings(wxCommandEvent&) {
     };
     auto restore_defaults = [&] {
         theme->SetStringSelection("RBL Dark");
+        update_dialog_theme();
         compact->SetValue(false);
-        color_scheme->SetStringSelection("RBL Dark");
         font_size->SetValue(11);
         tab_size->SetValue(4);
         line_numbers->SetValue(true);
         soft_wrap->SetValue(false);
         indent_guides->SetValue(true);
         syntax_highlighting->SetValue(true);
+        insert_spaces->SetValue(true);
+        show_whitespace->SetValue(false);
+        highlight_line->SetValue(true);
         auto_check->SetValue(true);
+        check_delay->SetValue(750);
         auto_save->SetValue(false);
-        toolchain_mode->SetStringSelection("auto");
+        clear_console->SetValue(false);
+        show_project->SetValue(true);
+        show_output->SetValue(true);
+        toolchain_mode->SetSelection(0);
+        update_toolchain_help();
         distro->SetValue("Ubuntu-24.04");
+        worker_path->SetValue(worker_fallback);
+        python_path->SetValue(python_fallback);
     };
     restore->Bind(wxEVT_BUTTON, [&](wxCommandEvent&) { restore_defaults(); });
     apply->Bind(wxEVT_BUTTON, [&](wxCommandEvent&) { apply_settings(); });
@@ -5775,7 +6893,7 @@ bool MainFrame::RunSetupWizard(bool first_launch) {
     theme_row->Add(new wxStaticText(&dialog, wxID_ANY, "Interface theme"),
         0, wxALIGN_CENTER_VERTICAL | wxRIGHT, pad);
     auto* theme = new wxChoice(&dialog, wxID_ANY);
-    for (const auto& name : {"RBL Dark", "RBL Light", "Nord", "Monokai", "High Contrast"})
+    for (const auto& name : {"RBL Dark", "RBL Light", "Nord", "Monokai", "High Contrast", "System"})
         theme->Append(name);
     theme->SetStringSelection(ui_theme_);
     if (theme->GetSelection() == wxNOT_FOUND) theme->SetSelection(0);
@@ -6175,6 +7293,7 @@ void MainFrame::OnResetLayout(wxCommandEvent&) {
         return;
     }
     manager_.Update();
+    ApplyUiTheme();
     if (GetMenuBar()) {
         if (auto* item = GetMenuBar()->FindItem(ID_ToggleProjectPane)) item->Check(true);
         if (auto* item = GetMenuBar()->FindItem(ID_ToggleOutputPane)) item->Check(true);
@@ -6231,12 +7350,19 @@ void MainFrame::OnQuickOpen(wxCommandEvent&) {
     dialog.SetMinSize(wxSize(FromDIP(480), FromDIP(360)));
     const auto quick_open_palette = rbl::wxui::PaletteForTheme(ui_theme_);
     dialog.SetBackgroundColour(quick_open_palette.window);
+#ifdef _WIN32
+    ApplyNativeTitleBar(&dialog, quick_open_palette);
+#endif
     const auto style_quick_open = [&](auto&& self, wxWindow* window) -> void {
         window->SetForegroundColour(quick_open_palette.text);
         window->SetBackgroundColour(quick_open_palette.surface);
         window->SetFont(wxFontInfo(compact_mode_ ? 8 : 9).FaceName("Segoe UI"));
         if (dynamic_cast<wxTextCtrl*>(window) || dynamic_cast<wxListBox*>(window) ||
             dynamic_cast<wxButton*>(window)) window->SetBackgroundColour(quick_open_palette.surface_alt);
+#ifdef _WIN32
+        if (window->GetHWND())
+            ::SetWindowTheme(window->GetHWND(), quick_open_palette.name == "RBL Light" ? L"" : L"DarkMode_Explorer", nullptr);
+#endif
         for (auto* child : window->GetChildren()) self(self, child);
     };
     for (auto* child : dialog.GetChildren()) style_quick_open(style_quick_open, child);
@@ -6520,12 +7646,19 @@ void MainFrame::OnCommandPalette(wxCommandEvent&) {
     dialog.SetMinSize(wxSize(FromDIP(420), FromDIP(320)));
     const auto palette = rbl::wxui::PaletteForTheme(ui_theme_);
     dialog.SetBackgroundColour(palette.window);
+#ifdef _WIN32
+    ApplyNativeTitleBar(&dialog, palette);
+#endif
     const auto style_palette_dialog = [&](auto&& self, wxWindow* window) -> void {
         window->SetForegroundColour(palette.text);
         window->SetBackgroundColour(palette.surface);
         window->SetFont(wxFontInfo(compact_mode_ ? 8 : 9).FaceName("Segoe UI"));
         if (dynamic_cast<wxTextCtrl*>(window) || dynamic_cast<wxListBox*>(window) ||
             dynamic_cast<wxButton*>(window)) window->SetBackgroundColour(palette.surface_alt);
+#ifdef _WIN32
+        if (window->GetHWND())
+            ::SetWindowTheme(window->GetHWND(), palette.name == "RBL Light" ? L"" : L"DarkMode_Explorer", nullptr);
+#endif
         for (auto* child : window->GetChildren()) self(self, child);
     };
     for (auto* child : dialog.GetChildren()) style_palette_dialog(style_palette_dialog, child);
@@ -6604,25 +7737,25 @@ void MainFrame::OnCommandPalette(wxCommandEvent&) {
 
 void MainFrame::OnQuickReference(wxCommandEvent&) {
     wxMessageBox(
-        "RBL Studio — editor shortcuts\n\n"
-        "Ctrl+N / Ctrl+O — New / Open\n"
-        "Ctrl+S / Ctrl+Shift+S — Save / Save All\n"
-        "Ctrl+F / Ctrl+H — Find / Replace\n"
-        "F3 / Shift+F3 — Find Next / Previous\n"
-        "Ctrl+Shift+F — Find in Files\n"
-        "Ctrl+G — Go to Line\n"
-        "Ctrl+P — Quick Open\n"
-        "Ctrl+Shift+P — Command Palette\n"
-        "F5 — Run   F7 — Check   Ctrl+B — Build\n"
-        "Ctrl+T — Tests   Ctrl+Shift+T — Benchmarks\n"
-        "Shift+F5 — Stop\n\n"
-        "RBL blocks use parenthesized headers, for example: func main()",
+        L"RBL Studio \u2014 editor shortcuts\n\n"
+        L"Ctrl+N / Ctrl+O \u2014 New / Open\n"
+        L"Ctrl+S / Ctrl+Shift+S \u2014 Save / Save All\n"
+        L"Ctrl+F / Ctrl+H \u2014 Find / Replace\n"
+        L"F3 / Shift+F3 \u2014 Find Next / Previous\n"
+        L"Ctrl+Shift+F \u2014 Find in Files\n"
+        L"Ctrl+G \u2014 Go to Line\n"
+        L"Ctrl+P \u2014 Quick Open\n"
+        L"Ctrl+Shift+P \u2014 Command Palette\n"
+        L"F5 \u2014 Run   F7 \u2014 Check   Ctrl+B \u2014 Build\n"
+        L"Ctrl+T \u2014 Tests   Ctrl+Shift+T \u2014 Benchmarks\n"
+        L"Shift+F5 \u2014 Stop\n\n"
+        L"RBL blocks use parenthesized headers, for example: func main()",
         "RBL Quick Reference", wxOK | wxICON_INFORMATION, this);
 }
 
 void MainFrame::OnAbout(wxCommandEvent&) {
-    wxMessageBox("RBL Studio 0.8.1\nNative wxWidgets + Scintilla frontend\n"
-        "Compiler/runtime backend: RBL 0.8.1\n\n"
+    wxMessageBox("RBL Studio 0.8.2\nNative wxWidgets + Scintilla frontend\n"
+        "Compiler/runtime backend: RBL 0.8.2\n\n"
         "This frontend is an engineering candidate and has not been released.",
         "About RBL Studio", wxOK | wxICON_INFORMATION, this);
 }
@@ -6671,13 +7804,18 @@ void MainFrame::OnCloseOtherTabs(wxCommandEvent&) {
 void MainFrame::OnReopenClosedTab(wxCommandEvent&) {
     while (!recently_closed_.empty()) {
         const auto path = recently_closed_.back();
-        recently_closed_.pop_back();
         std::error_code error;
-        if (std::filesystem::exists(path, error) && !error) {
-            const auto path_u8 = path.u8string();
-            OpenDocumentPath(wxString::FromUTF8(reinterpret_cast<const char*>(path_u8.data()), path_u8.size()));
+        if (!std::filesystem::exists(path, error) || error) {
+            recently_closed_.pop_back();
+            continue;
+        }
+        const auto path_u8 = path.u8string();
+        if (OpenDocumentPath(wxString::FromUTF8(reinterpret_cast<const char*>(path_u8.data()), path_u8.size()))) {
+            recently_closed_.pop_back();
             return;
         }
+        AppendOutput("[editor] could not reopen the most recently closed file; it was kept in the reopen list\n");
+        return;
     }
     AppendOutput("[editor] no recently closed file is available to reopen\n");
 }
@@ -7141,7 +8279,8 @@ void MainFrame::OnFindInFiles(wxCommandEvent&) {
                 record_skipped_path(path);
             }
             if (search_cancel_.load(std::memory_order_relaxed)) results.cancelled = true;
-            if (!has_nul && !stop_file && !read_error && !file_changed && !line.empty())
+            if (!has_nul && !stop_file && !read_error && !file_changed &&
+                !search_cancel_.load(std::memory_order_relaxed) && !line.empty())
                 inspect_line();
             if (!has_nul && !stop_file && !read_error && !file_changed &&
                 file_bytes_read == file_size) ++results.files_scanned;
@@ -7501,7 +8640,8 @@ void MainFrame::PopulateProjectNode(const wxTreeItemId& item) {
             project_->SetItemBold(child_item, true);
             project_->AppendItem(child_item, "...", 1, 1);
         } else if (extension == ".rbl") {
-            project_->SetItemTextColour(child_item, wxColour(145, 190, 255));
+            project_->SetItemTextColour(child_item,
+                rbl::wxui::PaletteForTheme(ui_theme_).accent);
         }
     }
     if (global_truncated && project_->GetCount() < MaxProjectTreeNodes) {
@@ -7513,4 +8653,3 @@ void MainFrame::PopulateProjectNode(const wxTreeItemId& item) {
     }
     data->loaded = true;
 }
-

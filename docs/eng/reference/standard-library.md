@@ -1,6 +1,6 @@
-# last verified: v0.8.1 | 2026.11.17 | CURRENT 0.8.1 CONTRACT REVIEW
+# last verified: v0.8.2 | 2026.12.29 | CURRENT 0.8.2 CONTRACT REVIEW
 
-## Reference: RBL 0.8.1 standard library
+## Reference: RBL 0.8.2 standard library
 
 Built-in functions are implemented by the compiler/runtime. Namespace names can be used directly; no `import` statement is needed. This is not a user module system: source imports and third-party package loading are not available.
 
@@ -49,13 +49,13 @@ rbl.io.write_file("copy.txt", text)
 
 Implemented namespace methods: `abs`, `sqrt`, `pow`, `min`, `max`, `floor`, `ceil`, `round`, `sin`, `cos`, `tan`, `log`, `exp`, `log10`, `log2`, `trunc`, `sign`, `is_nan` and `is_inf`.
 
-The constants `rbl.math.pi` and `rbl.math.e` are values, not functions; do not add call parentheses.
+The constants `rbl.math.pi` and `rbl.math.e` are compile-time `float` values, not functions; do not add call parentheses. Both are represented as IEEE-754 binary64 (`double`) values, so their decimal literals are rounded to the nearest representable binary64 value rather than stored at arbitrary precision. Their approximate values are `3.141592653589793` and `2.718281828459045`.
 
 Details:
 
 - The global `fmod(a, b)` function performs floating-point remainder using C `fmod` behavior: the result has the sign of the dividend.
 - The `%` operator is integer-only.
-- The global `clamp(x, low, high)` function requires compatible numeric types; `rbl.math.clamp` is not implemented in 0.8.1.
+- The global `clamp(x, low, high)` function requires compatible numeric types; `rbl.math.clamp` is not implemented in 0.8.2.
 - `hypot`, `degrees` and `radians` are available as global functions, but not as `rbl.math` methods.
 - `sign(NaN)` returns `0` in the current implementation.
 - `is_nan` and `is_inf` accept numeric values; integers are neither NaN nor infinity.

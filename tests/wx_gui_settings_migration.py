@@ -17,7 +17,7 @@ def kill_tree(p):
  if p.poll() is None:subprocess.run(['taskkill','/PID',str(p.pid),'/T','/F'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
  p.wait(timeout=10)
 for name,payload,expected in cases:
- profile=pathlib.Path(tempfile.mkdtemp(prefix='rblstudio-config-'));config=profile/'RBLStudio';config.mkdir()
+ profile=pathlib.Path(tempfile.mkdtemp(prefix='rblstudio-config-'));config=profile/'RBLStudio';config.mkdir();(config/'ui.ini').write_text('[Setup]\nCompleted=1\n',encoding='utf-8')
  if name=='malformed':(config/'settings.json').write_text('{"font_size":oops, broken json',encoding='utf-8')
  else:(config/'settings.json').write_text(json.dumps(payload),encoding='utf-8')
  env=os.environ.copy();env['RBL_STUDIO_CONFIG_DIR']=str(config);env['RBL_STUDIO_WORKER']=str(worker);env['RBL_PYTHON']=__import__('sys').executable

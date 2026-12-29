@@ -1,6 +1,6 @@
 # RBL Studio wx frontend — third-party component inventory
 
-Snapshot: 2026-11-17 (RBL Studio 0.8.1 release preparation). This is an engineering inventory, not legal advice or a
+Snapshot: 2026-12-29 (RBL Studio 0.8.2 preparation). This is an engineering inventory, not legal advice or a
 certification that binary redistribution obligations have been satisfied.
 
 ## GUI and runtime dependencies
@@ -46,9 +46,8 @@ attribution in `THIRD_PARTY_NOTICES.txt`.
 The wx frontend distributes the Rust rbl-studio-worker as a separate process.
 Its active default-feature Cargo dependency closure is documented in
 RUST_DEPENDENCY_NOTICES.md: 24 Windows GNU crates and 26 Linux x86-64 crates,
-28 unique crate packages. The legacy egui application is separately gated by
-the opt-in Cargo feature legacy-egui; its eframe/rfd graph is not built or
-shipped with the wx worker. Per-crate license and notice texts for the active
+28 unique crate packages. The worker is the only Cargo binary; there is no
+separate GUI Cargo target or optional GUI dependency graph. Per-crate license and notice texts for the active
 worker closure are preserved in licenses/Rust/<crate>-<version>/ and copied
 into both platform build payloads.
 
@@ -80,7 +79,7 @@ wx build/install payloads, and not a GitHub release deliverable.
 - The historical Windows source-material archive contains the 20 source archives,
   detached signatures, five signed package archives and audit metadata. It is
   not part of the current repository source tree or runtime payload.
-- The current 0.8.1 GitHub release model publishes the tagged repository source
+- The current 0.8.2 GitHub release model publishes the tagged repository source
   tree directly and does not assemble separate corresponding-source archives.
   This does not waive third-party obligations for bundled binaries. No formal
   legal review or redistribution certification is claimed by this inventory.

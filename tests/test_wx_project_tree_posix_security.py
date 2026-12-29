@@ -16,7 +16,7 @@ class ProjectTreePosixSecurityTests(unittest.TestCase):
         cls.source = SOURCE.read_text(encoding="utf-8")
         start = cls.source.index("void MainFrame::PopulateProjectNode(")
         cls.populate = cls.source[start:]
-        start = cls.source.index("void MainFrame::OpenDocumentPath(")
+        start = cls.source.index("bool MainFrame::OpenDocumentPath(")
         end = cls.source.index("void MainFrame::", start + 1)
         cls.open_document = cls.source[start:end]
         start = cls.source.index("class ProjectPathData final")
@@ -103,6 +103,12 @@ class ProjectTreePosixSecurityTests(unittest.TestCase):
         self.assertIn("hit.identity", self.source)
         self.assertIn("search_result_identities_[row_index] = hit.identity", self.source)
         self.assertIn("OpenDocumentPath(path_text, expected_identity)", self.source)
+
+    def test_collapsed_project_node_rescans_on_next_expand(self):
+        start = self.source.index("void MainFrame::OnProjectItemCollapsed(")
+        body = self.source[start:self.source.index("void MainFrame::", start + 1)]
+        self.assertIn("data->loaded = false", body)
+        self.assertLess(body.index("data->loaded = false"), body.index("event.Skip()"))
 
     @unittest.skipUnless(os.name == "posix", "POSIX directory descriptor semantics")
     def test_pinned_root_survives_root_path_replacement_with_symlink(self):

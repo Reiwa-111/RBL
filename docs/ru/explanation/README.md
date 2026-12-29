@@ -1,4 +1,4 @@
-# last verified: v0.8.1 | 2026.11.17 | CURRENT DOCUMENTATION REVIEW
+# last verified: v0.8.2 | 2026.12.29 | CURRENT DOCUMENTATION REVIEW
 
 ## Explanation
 
@@ -11,7 +11,7 @@
 - [Производительность](performance.md) — как устроены измерения и чего из них нельзя заключить.
 - [Результаты benchmark](performance-results.md) — сохранённый benchmark baseline RBL 0.8.0, окружение и ограничения интерпретации.
 - [Принципы дизайна](design.md) — спецификация будущих возможностей и инженерные направления.
-- [Инженерный аудит RBL Studio](ide-engineering-audit.md) — статус готовности IDE 0.8.1, измеренные ресурсы и незакрытые критерии.
+- [Инженерный аудит RBL Studio](ide-engineering-audit.md) — статус готовности IDE 0.8.2, измеренные ресурсы и незакрытые критерии.
 
 Здесь объясняются причины и trade-offs. За точным синтаксисом обращайтесь к [Reference](../reference/README.md).
 

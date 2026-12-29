@@ -1,8 +1,8 @@
-# last verified: v0.8.1 | 2026.11.17 | RELEASE PREPARATION AND DOCUMENTATION STATUS
+# last verified: v0.8.2 | 2026.12.29 | RELEASE VERSION AND DOCUMENTATION STATUS
 
 ## RBL documentation
 
-This documentation describes the **RBL 0.8.1 language, compiler, runtime and toolchain contract** and follows [Diataxis](https://diataxis.fr/): tutorials, how-to guides, reference material and explanations. It documents implemented behavior, not proposed features.
+This documentation describes the **RBL 0.8.2 language, compiler, runtime and toolchain contract** and follows [Diataxis](https://diataxis.fr/): tutorials, how-to guides, reference material and explanations. It documents implemented behavior, not proposed features.
 
 ## Start here
 
@@ -17,14 +17,14 @@ This documentation describes the **RBL 0.8.1 language, compiler, runtime and too
 
 ## Supported version and scope
 
-- Repository/compiler version: `0.8.1`; the source of truth is [`../../VERSION`](../../VERSION).
+- Repository/compiler version: `0.8.2`; the source of truth is [`../../VERSION`](../../VERSION).
 - Targets: x86-64 Linux (ELF64) and x86-64 Windows (PE/COFF).
 - User programs are compiled to machine code through direct x86-64 assembly generation.
 - RBL Studio is an optional graphical IDE; the CLI and compiler can be used independently.
-- The primary RBL Studio launcher/install path uses the native wxWidgets 3.2 + Scintilla frontend in `rbl-ide/wx-ui/` with the Rust `rbl-studio-worker`. The native Linux build and shell install path were verified on Ubuntu 24.04 with system wxWidgets 3.2.4 and host GTK 3. The Flatpak payload and sandbox CLI checks passed locally; interactive GUI/portal and Flathub acceptance are not claimed. The native first-run setup wizard provides prerequisite diagnostics, per-user setup state and asynchronous Install / Repair when a complete installer payload is available. Windows mixed-DPI acceptance was confirmed by the user after live testing. RBL Studio 0.8.1 was published as [`v0.8.1`](https://github.com/Reiwa-111/RBL/releases/tag/v0.8.1) on 2026-11-17; `v0.8.0-r2` remains the previous source snapshot. The older GitHub `v0.8.0` entry remains the pre-release placeholder.
+- RBL Studio's only desktop frontend and launcher/install path is the native wxWidgets 3.2 + Scintilla application in `rbl-ide/wx-ui/` with the Rust `rbl-studio-worker`; Cargo builds only that worker and the launchers have no fallback executable. The native Linux build and shell install path were verified on Ubuntu 24.04 with system wxWidgets 3.2.4 and host GTK 3. The Flatpak payload and sandbox CLI checks passed locally; interactive GUI/portal and Flathub acceptance are not claimed. The native first-run setup wizard provides prerequisite diagnostics, per-user setup state and asynchronous Install / Repair when a complete installer payload is available. Windows mixed-DPI acceptance was confirmed by the user after live testing. RBL Studio 0.8.1 was published as [`v0.8.1`](https://github.com/Reiwa-111/RBL/releases/tag/v0.8.1) on 2026-11-17; 0.8.2 is the final release version based on that baseline and is ready for tagged source-tree publication. Its GitHub tag/release is the remaining publication step; `v0.8.0-r2` remains the previous source snapshot. The older GitHub `v0.8.0` entry remains a historical pre-release placeholder.
 - Source imports, multi-file compilation and dependency management are not implemented.
 
-RBL 0.8.1 retains the 0.8.0 language/compiler contract, including bounded f-string format specifications, Runtime ABI 1.2.0, managed dynamic strings, source-position diagnostics and the modular compiler implementation. Page-level `last verified` markers identify the most recent technical review of each page.
+RBL 0.8.2 retains the 0.8.0 language and Runtime ABI 1.2.0 contract, including bounded f-string format specifications, managed dynamic strings, source-position diagnostics and the modular compiler implementation. The current compiler adds integer fast-path optimizations (rotated fast loops, multi-statement fast functions, leaf inlining, direct conditional jumps and shared noreturn overflow traps), and the wxWidgets IDE completes the 0.8.2 workflow pass. Page-level `last verified` markers identify the most recent technical review of each page.
 
 The bundled Windows MinGW-w64 toolchain, Linux LLVM toolchain, wx runtime, CPython and Rust worker have separate third-party license/source terms. See the [Windows toolchain notices](../../toolchain/windows-x86_64/THIRD_PARTY_NOTICES.md), [wx notices](../../rbl-ide/wx-ui/THIRD_PARTY_NOTICES.md), [Linux packaging inventory](how-to/linux-packaging.md) and [corresponding-source audit](../../toolchain/windows-x86_64/SOURCE_ARCHIVE_AUDIT.md). Apache-2.0 applies to RBL-authored files and does not relicense these binaries. The GitHub release publishes the repository source tree, which already contains the Rust worker and wxWidgets IDE sources plus the toolchain source inventory; separately assembled upstream corresponding-source archives are not release deliverables or publication gates. Third-party legal obligations still apply before redistributing bundled binaries and remain a separate review item.
 
