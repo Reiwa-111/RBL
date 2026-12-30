@@ -887,35 +887,6 @@ Current RBL 0.8.2 verification snapshot (2026-12-29):
 - Documentation validation: 104 Markdown files, 517 relative links, no missing
   targets or bad fragments, and matching RU/EN heading hierarchies.
 
-The user confirms PASS for the 0.8.2 live DPI acceptance, the 7,200-second
-resource soak and Linux CTest after the December changes; their raw artifacts
-were not independently re-audited here. The live ENOSPC retry test passed
-byte-for-byte; only the pristine-VM check is excluded as infeasible and is not
-marked as passed. The two worker P2 implementation
-findings now have fixes: active snapshot tasks hold a cross-process lifecycle
-lock using a snapshot prefix that legacy workers do not match, and dropped
-output is reported to the GUI through a task-scoped output_truncated event.
-A native Windows Release rebuild replaced both installed IDE executables.
-Windows CTest passed 16/16; the native worker suite passed 33/33, including
-real cross-process LockFileEx contention. Native NDJSON lifecycle,
-backpressure/recovery, shutdown ordering and GUI-worker startup all passed.
-Both RBLStudio.cmd and RBLStudio.vbs were tested with a Unicode filename
-containing spaces; the VBS launcher was corrected to show the IDE window.
-The installed binaries match the staged build hashes, and the original EXEs
-are preserved under build/output/backup-win-native-20261229. GUI automation
-verified the visible output-truncation warning, exact totals, request scoping,
-and normal-task behavior with a synthetic worker; the real worker's loss
-accounting is covered separately by its backpressure stress test. The pristine-VM
-check remains excluded as infeasible and is not marked as passed. Version 0.8.2
-is ready for the defined source-tree release scope with disclosed limitations;
-clean-machine installation acceptance and legal sign-off are not claimed.
-Worker startup now prefers the launcher's valid worker path over a stale saved
-`WorkerPath`, repairs the preference automatically, and keeps GUI/worker builds
-paired. The current launcher pointer targets `bin/win-x86_64/studio`, which
-contains only the 2 runtime executables and 19 required DLLs. A live test through
-`RBLStudio.cmd` confirmed stale-path recovery and worker startup.
-See the [release manifest](RELEASE_MANIFEST.txt) for evidence and dispositions.
-
 The regression cases cover arithmetic, floats, strings, function behavior, evaluation order, loops, ranges, containers, `null`, standard-library behavior and known compiler defects. The runner uses timeouts so a program that unexpectedly loops forever does not hang the complete suite.
 
 ### Differential testing
